@@ -32,8 +32,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=settings.app_version,
         summary="Message & Survey Intelligence API",
         description=(
-            "Phase 0 foundation for CivicPulse. All campaign and survey data in "
-            "this project is fictional and synthetic."
+            "CivicPulse: a persistent campaign workspace plus the AI Message Studio "
+            "(generate → critique → at most one bounded revision → human review). "
+            "All campaign, audience-segment, and generated-message data in this "
+            "project is fictional and synthetic. No message is ever sent, published, "
+            "or represented as real campaign material, and no real voter data is used."
         ),
         docs_url="/docs",
         redoc_url="/redoc",

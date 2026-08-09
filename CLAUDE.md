@@ -9,7 +9,12 @@ structured campaign messaging from fictional briefs, critiques and revises it
 with AI under bounded rules, keeps a human reviewer in the loop, and analyses
 synthetic survey responses for sentiment and themes.
 
-**Current phase: 1 (campaign workspace and persistent domain foundation).**
+**Current phase: 2A (AI Message Studio — backend).** Phase 1's campaign
+workspace is complete and tagged `phase-1-complete`. Phase 2A adds the
+generate → critique → bounded-revision → human-review workflow behind the REST
+API; its UI lands in Phase 2B. See [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md).
+
+**Phase 1 (campaign workspace and persistent domain foundation), complete:**
 Fictional campaign briefs, their synthetic audience segments, and an
 immutable activity log are persisted in PostgreSQL via Alembic migrations,
 exposed through a REST API under `/api/v1`, and fully wired into the
@@ -91,6 +96,44 @@ cd frontend && npm run test:e2e        # Playwright, from the host, against the 
     `app.services.activity.record_event` may insert one, and only after a
     mutation has actually committed something. Do not add a write endpoint
     for activity, and do not emit an event for a no-op update.
+11. **The Message Studio workflow is bounded and pure.** `MAX_REVISION_PASSES`
+    is 1 and `app/ai/workflow.py` contains no loop over passes. That module
+    must never accept a `Session` — it is what makes "no database transaction
+    is open across a provider call" structurally true. A run makes at most
+    three provider calls (one batched generation, one batched critique, at
+    most one batched revision); never add a per-variant call.
+12. **The model never sees or supplies a UUID.** It receives temporary
+    references (`segment_1`, `variant_1_2`) and may echo only those. Validating
+    the reference *set* is not enough: each variant's `segment_ref` must also
+    agree with the position derived from its own `variant_ref`, and identity
+    must be read from the snapshot. Use `resolve_variant_reference` — it is the
+    only sanctioned path from provider output to a database identity.
+12a. **`input_snapshot` is a provenance envelope, not the prompt.** It holds
+    UUIDs; `build_context_block` is the model-visible projection and must never
+    contain one.
+12b. **Reads dispatch on `schema_version`.** Go through `parse_versioned` and
+    return the validated contract's dump, never raw JSONB. There is no default
+    version; unreadable stored JSON is a sanitized 500 with no write.
+12c. **Retry reuses the source snapshot exactly** — never rebuild from live
+    campaign or segment rows. A run may have at most one direct retry child;
+    attempts form a chain.
+12d. **`max_retries=0` on the live provider.** Stage invocations equal HTTP
+    requests, and `provider_call_count` is incremented before each invocation.
+    Never exceed three attempts per run.
+13. **Never let provider text escape.** Do not persist, return, or log raw
+    provider exception strings, API keys, headers, request bodies, raw
+    `AIMessage` objects, or reasoning content. Map failures to a CivicPulse
+    `error_code` plus a sentence we wrote; log the exception *class name* only.
+14. **Message text never enters an activity description**, generated or
+    human-edited. A run emits two run-level events regardless of how many
+    variants or provider calls it involved.
+15. **A human edit never overwrites AI output.** `original_text` and
+    `revised_text` are preserved; an edit writes `human_edited_text`, sets
+    `edited_at`, and resets the review to `pending`. Final text is derived,
+    never stored.
+16. **Versioned JSON dispatches on read.** Persisted contracts are frozen
+    `*V1` models; add a `*V2` alongside and register it rather than editing a
+    `*V1` that historical rows were written with.
 
 ## Scope and safety
 
@@ -104,13 +147,24 @@ All campaign, audience, message, and survey data is synthetic. Anything that
 looks like a statistic must come from real computation over that synthetic data
 — never invent numbers for display.
 
-Deferred until their own phases: OpenAI/LangChain/LangGraph and prompts,
-message generation and critique, survey upload, sentiment analysis,
-embeddings, clustering, charts, authentication, Kubernetes, AWS, Terraform,
-CI pipelines, Redis/RabbitMQ/Kafka, WebSockets, and background workers.
+Deferred until their own phases: LangGraph, survey upload, sentiment analysis,
+embeddings, clustering, RAG, charts, authentication, Kubernetes, AWS,
+Terraform, CI pipelines, Redis/RabbitMQ/Kafka, WebSockets, and background
+workers. **No outbound sending of any kind** — no email, SMS, social, or
+publication — is in scope for this project at all; nothing may model a
+recipient or a delivery.
+
+LangChain and prompts shipped in Phase 2A (`langchain-core` and
+`langchain-openai` only — not the umbrella `langchain` distribution, and
+explicitly **not** LangGraph: the workflow is acyclic and bounded, and its
+state already lives in PostgreSQL).
 
 Campaign models and CRUD, audience segments, and Alembic migrations shipped
 in Phase 1 — see above. `is_synthetic` is not a field on any create/update
 schema (attempting to set it returns `422`, not a silently-ignored value),
 and `AudienceSegment` has no field for demographics, party affiliation, or
-any other sensitive trait. Keep it that way when extending either schema.
+any other sensitive trait. The same rule extends to `MessageRun` and
+`MessageVariant`: no respondent, recipient, contact, demographic, party, or
+device field may be added, and `tests/test_message_privacy.py` asserts this
+against `Base.metadata` so a violation fails the suite rather than only code
+review.

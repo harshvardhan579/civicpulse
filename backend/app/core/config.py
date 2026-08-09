@@ -7,11 +7,25 @@ No secrets are hardcoded here.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+class LLMProvider(StrEnum):
+    """Which Message Studio provider implementation is active.
+
+    ``DISABLED`` is the default on purpose: a fresh clone must not look like it
+    has working AI. ``FAKE`` is a deterministic local/test provider and has to
+    be selected deliberately; ``OPENAI`` additionally requires a key.
+    """
+
+    DISABLED = "disabled"
+    FAKE = "fake"
+    OPENAI = "openai"
 
 
 class Settings(BaseSettings):
@@ -62,10 +76,52 @@ class Settings(BaseSettings):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
 
+    # --- Message Studio (Phase 2) ----------------------------------------
+    llm_provider: LLMProvider = Field(
+        default=LLMProvider.DISABLED,
+        validation_alias="LLM_PROVIDER",
+        description="disabled (default) | fake (deterministic demo) | openai (live).",
+    )
+    openai_api_key: str = Field(
+        default="",
+        validation_alias="OPENAI_API_KEY",
+        description="Only read when LLM_PROVIDER=openai. Never logged or returned.",
+    )
+    llm_model: str = Field(
+        default="",
+        validation_alias="LLM_MODEL",
+        description="Provider model name. Required for openai; never hardcoded at a call site.",
+    )
+    llm_timeout_seconds: float = Field(
+        default=45.0, validation_alias="LLM_TIMEOUT_SECONDS", gt=0, le=300
+    )
+    llm_max_segments_per_run: int = Field(
+        default=3, validation_alias="LLM_MAX_SEGMENTS_PER_RUN", ge=1, le=3
+    )
+    llm_max_variants_per_segment: int = Field(
+        default=2, validation_alias="LLM_MAX_VARIANTS_PER_SEGMENT", ge=1, le=2
+    )
+    llm_run_stale_minutes: int = Field(
+        default=5, validation_alias="LLM_RUN_STALE_MINUTES", ge=1, le=1440
+    )
+
     @property
     def is_local(self) -> bool:
         """True when running in a local development environment."""
         return self.app_env.lower() in {"local", "dev", "development"}
+
+    @property
+    def message_studio_configured(self) -> bool:
+        """True when the selected provider has everything it needs to run.
+
+        Deliberately does not expose *why* a provider is unconfigured beyond
+        this boolean — the config endpoint must never hint at key contents.
+        """
+        if self.llm_provider is LLMProvider.FAKE:
+            return True
+        if self.llm_provider is LLMProvider.OPENAI:
+            return bool(self.openai_api_key.strip()) and bool(self.llm_model.strip())
+        return False
 
 
 @lru_cache

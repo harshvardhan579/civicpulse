@@ -30,6 +30,18 @@ def campaign_payload(**overrides: Any) -> dict:
     return payload
 
 
+def message_run_payload(segment_ids: list[str], **overrides: Any) -> dict:
+    payload = {
+        "segment_ids": segment_ids,
+        "channel": "community_update",
+        "objective": "explain_proposal",
+        "variants_per_segment": 2,
+        "guidance": "Keep the tone plain and practical.",
+    }
+    payload.update(overrides)
+    return payload
+
+
 def segment_payload(**overrides: Any) -> dict:
     payload = {
         "name": "Evening Commuters",

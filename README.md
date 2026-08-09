@@ -13,12 +13,22 @@ feeding what it learns back into the next round of message generation.
 > and demonstration. No real voter data is used, and the project does not
 > support individually targeted political persuasion.
 
-## Status: Phase 1
+## Status: Phase 2A (AI Message Studio — backend)
 
-Phase 1 adds a persistent campaign workspace on top of the Phase 0
-foundation: campaign briefs, the synthetic audience segments they account
-for, and an activity log — all backed by PostgreSQL through Alembic
-migrations, with a full REST API and a working UI.
+Phase 1 delivered the persistent campaign workspace: campaign briefs, the
+synthetic audience segments they account for, and an activity log, backed by
+PostgreSQL through Alembic migrations with a full REST API and UI.
+
+**Phase 2A adds the AI Message Studio backend.** From a stored brief and its
+selected synthetic segments it generates structured message variants, runs a
+structured critic over every one, applies **at most one** bounded revision, and
+persists the whole trace for human approve/reject/edit. The workflow is
+LangChain-backed, makes **at most three provider calls per run** regardless of
+variant count, and ships with a deterministic fake provider so the feature is
+fully exercisable and testable without an API key or a paid call.
+
+The Message Studio **frontend arrives in Phase 2B**; today the feature is
+reachable through the REST API only.
 
 **What exists today**
 
@@ -36,13 +46,41 @@ migrations, with a full REST API and a working UI.
 - Backend and frontend unit/component test suites, a Playwright end-to-end
   workflow test against the live stack, linting, and a production frontend
   build.
+- **AI Message Studio backend** (Phase 2A): `message_runs` and
+  `message_variants` tables, a `generate → critique → bounded revise` workflow
+  built on LangChain, a deterministic unsupported **digit-based** numeric/date
+  claim scan that can force a revision the model did not ask for, versioned
+  provenance snapshots validated on every read, retry that reuses the original
+  snapshot exactly, and human approve/reject/edit — all under
+  `/api/v1/message-studio` and `/api/v1/message-runs`. See
+  [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md).
 - Documentation of the domain model (see [docs/DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md))
   and a guided demo script (see [docs/DEMO.md](docs/DEMO.md)).
 
-**What does not exist yet** — AI message generation and critique, survey
-upload, sentiment analysis, embeddings/clustering, charts, authentication,
-and any cloud/CI/queue infrastructure. Those arrive in later phases; see
-[Scope and safety](CLAUDE.md#scope-and-safety) for the full boundary.
+**What does not exist yet** — the Message Studio UI (Phase 2B), survey
+ingestion and analytics, BERT sentiment, embeddings/clustering, RAG, charts,
+authentication, and any cloud/CI/queue infrastructure. Those arrive in later
+phases; see [Scope and safety](CLAUDE.md#scope-and-safety) for the full
+boundary.
+
+### Using the Message Studio
+
+It is **off by default** so a fresh clone makes no AI calls:
+
+```bash
+# Deterministic demo provider — no key, no network, no cost.
+LLM_PROVIDER=fake docker compose up -d backend
+
+# Live provider — requires both values; put the key in a local .env only.
+LLM_PROVIDER=openai OPENAI_API_KEY=... LLM_MODEL=gpt-4o-mini \
+  docker compose up -d backend
+
+curl -sS http://localhost:8000/api/v1/message-studio/config
+```
+
+`/config` reports whether the studio is usable and whether the active provider
+is the deterministic demo. It never returns the key, a key prefix, or a key
+length.
 
 ## Requirements
 

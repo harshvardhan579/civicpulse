@@ -18,11 +18,69 @@ class CampaignStatus(StrEnum):
     ARCHIVED = "archived"
 
 
+class MessageChannel(StrEnum):
+    """Communication channel a generated message is written for.
+
+    Deliberately excludes email, SMS, and social: those imply outbound sending,
+    which this project does not do and must not appear to do. Each value below
+    carries a genuinely different length and register, so channel is a real
+    variable rather than decoration.
+    """
+
+    COMMUNITY_UPDATE = "community_update"
+    FLYER_BLURB = "flyer_blurb"
+    FAQ_ANSWER = "faq_answer"
+
+
+class MessageObjective(StrEnum):
+    """What one generated message is trying to accomplish."""
+
+    EXPLAIN_PROPOSAL = "explain_proposal"
+    INVITE_FEEDBACK = "invite_feedback"
+    ANSWER_COMMON_QUESTION = "answer_common_question"
+
+
+class MessageRunStatus(StrEnum):
+    """Terminal-or-running state of one Message Studio workflow execution.
+
+    There is no ``pending``: a run is created already ``running`` inside the
+    same transaction, so no row ever sits in a state nothing can act on.
+    """
+
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    PARTIAL = "partial"
+    FAILED = "failed"
+
+
+class VariantWorkflowStatus(StrEnum):
+    """How far through the workflow one variant progressed.
+
+    There is deliberately no per-variant ``failed`` value — a provider failure
+    is stage-wide and is recorded once on the run, not smeared across every
+    variant it happened to interrupt.
+    """
+
+    GENERATED = "generated"
+    CRITIQUED = "critiqued"
+    REVISED = "revised"
+
+
+class VariantReviewStatus(StrEnum):
+    """Human review decision on one variant."""
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
 class EntityType(StrEnum):
     """Kind of entity an :class:`~app.models.activity_event.ActivityEvent` describes."""
 
     CAMPAIGN = "campaign"
     AUDIENCE_SEGMENT = "audience_segment"
+    MESSAGE_RUN = "message_run"
+    MESSAGE_VARIANT = "message_variant"
 
 
 class ActivityEventType(StrEnum):
@@ -39,3 +97,30 @@ class ActivityEventType(StrEnum):
     SEGMENT_CREATED = "audience_segment.created"
     SEGMENT_UPDATED = "audience_segment.updated"
     SEGMENT_DELETED = "audience_segment.deleted"
+    # Phase 2. Deliberately coarse: a run emits two rows regardless of how many
+    # variants or provider calls it involved, and per-provider-call events do
+    # not exist. Message text never appears in a description.
+    MESSAGE_RUN_CREATED = "message_run.created"
+    MESSAGE_RUN_COMPLETED = "message_run.completed"
+    MESSAGE_RUN_FAILED = "message_run.failed"
+    MESSAGE_VARIANT_APPROVED = "message_variant.approved"
+    MESSAGE_VARIANT_REJECTED = "message_variant.rejected"
+    MESSAGE_VARIANT_EDITED = "message_variant.edited"
+
+
+PHASE_2_EVENT_TYPES: frozenset[ActivityEventType] = frozenset(
+    {
+        ActivityEventType.MESSAGE_RUN_CREATED,
+        ActivityEventType.MESSAGE_RUN_COMPLETED,
+        ActivityEventType.MESSAGE_RUN_FAILED,
+        ActivityEventType.MESSAGE_VARIANT_APPROVED,
+        ActivityEventType.MESSAGE_VARIANT_REJECTED,
+        ActivityEventType.MESSAGE_VARIANT_EDITED,
+    }
+)
+"""Values added by Phase 2, referenced by the enum-extension migration's downgrade."""
+
+PHASE_2_ENTITY_TYPES: frozenset[EntityType] = frozenset(
+    {EntityType.MESSAGE_RUN, EntityType.MESSAGE_VARIANT}
+)
+"""Entity-type values added by Phase 2, referenced by the same downgrade."""

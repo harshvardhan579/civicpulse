@@ -33,6 +33,36 @@ from app.models import Base
 _TEST_DATABASE_SUFFIX = "_test"
 
 
+@pytest.fixture
+def fake_provider_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Select the deterministic fake provider for the duration of one test.
+
+    Sets the real environment variable and clears the settings cache rather
+    than patching a mock over ``get_provider``, so the code path under test is
+    the same one production uses — only the provider implementation differs.
+
+    No test ever selects ``openai``; nothing in this suite may call a paid
+    model.
+    """
+    monkeypatch.setenv("LLM_PROVIDER", "fake")
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.fixture
+def disabled_provider_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Leave the studio switched off, the default a fresh clone gets."""
+    monkeypatch.setenv("LLM_PROVIDER", "disabled")
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        get_settings.cache_clear()
+
+
 def _ensure_test_database_exists(admin_url: URL, test_database_name: str) -> None:
     """Create the isolated test database on first use, if it isn't there yet.
 
@@ -55,6 +85,40 @@ def _ensure_test_database_exists(admin_url: URL, test_database_name: str) -> Non
         admin_engine.dispose()
 
 
+def assert_is_disposable_test_database(database_name: str | None) -> None:
+    """Refuse any database name that is not a dedicated ``*_test`` database.
+
+    Separated from the reset itself so the guard can be exercised without a
+    connection: a safety check that can only be tested by actually dropping a
+    schema is a safety check nobody will test.
+    """
+    if not database_name or not database_name.endswith(_TEST_DATABASE_SUFFIX):
+        raise RuntimeError(
+            f"Refusing to reset schema on {database_name!r}: "
+            f"only a '{_TEST_DATABASE_SUFFIX}' database may be rebuilt."
+        )
+
+
+def _reset_test_schema(test_engine: Engine) -> None:
+    """Rebuild the test schema from scratch so it always matches the models.
+
+    ``create_all`` is additive: it will not alter an existing PostgreSQL enum
+    type, so a test database created before a new enum value was added keeps
+    the old type and every insert using the new value fails with a DataError.
+    Dropping the schema first makes the rebuild unconditional, which is what a
+    ``create_all``-based test database should do anyway.
+
+    The name is checked **before any connection is opened**, so a misconfigured
+    DATABASE_URL is rejected without ever reaching a real database.
+    """
+    assert_is_disposable_test_database(test_engine.url.database)
+
+    with test_engine.connect() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+        connection.commit()
+
+
 @pytest.fixture(scope="session")
 def engine() -> Iterator[Engine]:
     app_url = make_url(get_settings().database_url)
@@ -64,6 +128,7 @@ def engine() -> Iterator[Engine]:
     _ensure_test_database_exists(app_url, test_database_name)
 
     test_engine = create_engine(test_url)
+    _reset_test_schema(test_engine)
     Base.metadata.create_all(test_engine)
     yield test_engine
     test_engine.dispose()

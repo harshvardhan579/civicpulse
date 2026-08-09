@@ -177,3 +177,121 @@ container's entrypoint (`alembic upgrade head`) before Uvicorn starts:
 Both are reversible (`alembic downgrade`); the first revision's downgrade
 also explicitly drops the three Postgres enum types Alembic's autogenerate
 creates implicitly but does not clean up on its own.
+
+## Phase 2A entities — AI Message Studio
+
+Two tables. Critique, claim scans, the input snapshot, and provider metadata
+are JSONB, each governed by a frozen `*V1` contract validated on write and
+dispatched by version on read (see [AI_WORKFLOW.md](AI_WORKFLOW.md)).
+
+### MessageRun
+
+One execution of the `generate → critique → bounded revise` workflow.
+
+| Column | Type | Notes |
+| ------ | ---- | ----- |
+| `id` | `uuid` | Primary key. |
+| `campaign_id` | `uuid` | FK → `campaigns.id`, `ON DELETE CASCADE`. |
+| `retry_of_run_id` | `uuid`, nullable | Self-FK, `ON DELETE SET NULL`. |
+| `status` | `message_run_status` enum | `running` \| `succeeded` \| `partial` \| `failed`. |
+| `channel` | `message_channel` enum | `community_update` \| `flyer_blurb` \| `faq_answer`. |
+| `objective` | `message_objective` enum | `explain_proposal` \| `invite_feedback` \| `answer_common_question`. |
+| `guidance` | `varchar(500)`, nullable | Tone only; never a source of facts. |
+| `variants_per_segment` | `integer` | 1–2. |
+| `input_snapshot` | `jsonb` | `InputSnapshotV1` — the persisted **provenance envelope** (model-visible values plus internal campaign/segment ids). The model-visible *projection* is `build_context_block`, which excludes every UUID. |
+| `provider_metadata` | `jsonb` | `ProviderMetadataV1`, valid and versioned from creation (`provider_call_count = 0`); absent token counts stay absent. No server default — a bare `{}` declares no version and every read dispatches on one. |
+| `provider` / `model` | `varchar` | e.g. `fake` / `deterministic-v1`. |
+| `prompt_version` / `schema_version` | `varchar(30)` | Recorded per run. |
+| `error_code` / `error_message` | `varchar`, nullable | Closed vocabulary + CivicPulse-authored text. |
+| `started_at` / `finished_at` | `timestamptz` | `finished_at` set on any terminal state. |
+| `is_synthetic` | `boolean` | Always `true`; never client-settable. |
+
+Constraints: `ck_message_runs_state_consistency` (a terminal state carries a
+finish time; only `partial`/`failed` carry an error, and they carry both
+halves), `ck_message_runs_variants_per_segment_range`,
+`ck_message_runs_segment_count_range` (1–3 segments in the snapshot).
+Indexes: `(campaign_id, created_at DESC)` — which also serves lookups by
+campaign alone, so no separate `campaign_id` index exists — and a **unique**
+index on `retry_of_run_id` (revision 0005), so a run has at most one direct
+retry child and attempts form a chain rather than unorderable siblings.
+PostgreSQL does not compare NULLs in a unique index, so non-retry runs are
+unaffected; the index also serves the `SET NULL` referencing scan.
+
+There is **no `pending` state**: a run is created already `running` in the same
+transaction, so no row sits in a state nothing can act on.
+
+### MessageVariant
+
+One generated message and its complete trace.
+
+| Column | Type | Notes |
+| ------ | ---- | ----- |
+| `id` | `uuid` | Primary key. |
+| `run_id` | `uuid` | FK → `message_runs.id`, `ON DELETE CASCADE`. |
+| `audience_segment_id` | `uuid`, nullable | FK → `audience_segments.id`, `ON DELETE SET NULL`. |
+| `segment_name_snapshot` | `varchar(120)` | Keeps the trace readable after the segment is gone. |
+| `variant_index` | `integer` | 1–2, within (run, segment). |
+| `workflow_status` | `variant_workflow_status` enum | `generated` \| `critiqued` \| `revised`. |
+| `original_text` / `original_rationale` | `text` | Never overwritten. |
+| `critique` | `jsonb`, nullable | `CritiqueResultV1`. |
+| `revision_requested` / `revision_reason` | `boolean` / `varchar(500)`, nullable | Why a revision did or did not happen. |
+| `revised_text` | `text`, nullable | Stored alongside the original, never replacing it. |
+| `original_claim_scan` / `revised_claim_scan` | `jsonb` | `ClaimScanResultV1` for each text produced. |
+| `review_status` | `variant_review_status` enum | `pending` \| `approved` \| `rejected`. |
+| `human_edited_text` | `text`, nullable | A third field; never overwrites either AI stage. |
+| `reviewed_at` / `edited_at` | `timestamptz`, nullable | |
+
+`final_text` is **derived, never stored**:
+`human_edited_text ?? revised_text ?? original_text`. A stored copy would be a
+fourth representation free to drift from the three real ones.
+
+Constraints: `uq_message_variants_run_segment_index` (standard NULLS DISTINCT
+— see DECISIONS.md Phase 2A §12), `ck_message_variants_variant_index_range`,
+`ck_message_variants_workflow_consistency` (each workflow state pins exactly
+which trace columns must and must not be populated — strengthened in revision
+0005 to cover `revision_reason` and `revised_claim_scan` as well),
+`ck_message_variants_review_consistency`, `ck_message_variants_edit_consistency`.
+Indexes: `(run_id, review_status)` and `audience_segment_id`.
+
+There is deliberately **no per-variant `failed` state** — a provider failure is
+stage-wide and is recorded once on the run rather than smeared across every
+variant it interrupted.
+
+### Relationships
+
+```mermaid
+erDiagram
+    CAMPAIGN ||--o{ MESSAGE_RUN : "generates for"
+    CAMPAIGN ||--o{ AUDIENCE_SEGMENT : "has"
+    MESSAGE_RUN ||--o{ MESSAGE_VARIANT : "produces"
+    MESSAGE_RUN |o--o| MESSAGE_RUN : "retry_of"
+    AUDIENCE_SEGMENT |o--o{ MESSAGE_VARIANT : "written for"
+```
+
+- **Campaign → MessageRun**: `ON DELETE CASCADE`. Deleting a campaign removes
+  its runs and their variants; activity survives, as in Phase 1.
+- **AudienceSegment → MessageVariant**: `ON DELETE SET NULL`. A variant must
+  outlive the segment it was written for — the name snapshot is what keeps the
+  trace readable, the same reasoning that keeps `ActivityEvent.entity_id` a
+  plain UUID rather than a foreign key.
+- **MessageRun → MessageRun**: a retry links to its source and never mutates
+  it.
+
+### Migrations
+
+Two further Alembic revisions, applied on container start like the rest:
+
+3. `0003_..._message_studio_schema` — both tables, five enum types, all named
+   CHECKs and indexes. Its downgrade explicitly drops the enum types, which
+   autogenerate omits.
+4. `0004_..._extend_activity_enums_for_message_studio` — adds six event types
+   and two entity types to the **existing** activity enums, inside an
+   `autocommit_block()` because `ALTER TYPE ... ADD VALUE` cannot be used in
+   the transaction that references it. PostgreSQL has no `DROP VALUE`, so the
+   downgrade deletes only the activity rows using a Phase 2 value and then
+   recreates each type without them — destructive by necessity, and documented
+   as such in the revision itself.
+5. `0005_..._strengthen_message_trace_constraints` — strengthens the variant
+   workflow CHECK, makes `retry_of_run_id` unique, and drops the
+   `provider_metadata` server default. Touches no Phase 1 table, no enum type,
+   and no data.

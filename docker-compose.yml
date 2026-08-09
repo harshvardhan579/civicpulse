@@ -54,6 +54,16 @@ services:
       # Compose service name on its internal port.
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-civicpulse}:${POSTGRES_PASSWORD:-civicpulse_local_dev}@postgres:5432/${POSTGRES_DB:-civicpulse}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      # Message Studio. Defaults to `disabled` so a clone with no .env makes no
+      # AI calls; the key is only ever read from the host environment, never
+      # baked into the image.
+      LLM_PROVIDER: ${LLM_PROVIDER:-disabled}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-45}
+      LLM_MAX_SEGMENTS_PER_RUN: ${LLM_MAX_SEGMENTS_PER_RUN:-3}
+      LLM_MAX_VARIANTS_PER_SEGMENT: ${LLM_MAX_VARIANTS_PER_SEGMENT:-2}
+      LLM_RUN_STALE_MINUTES: ${LLM_RUN_STALE_MINUTES:-5}
     ports:
       - "${BACKEND_HOST_PORT:-8000}:8000"
     volumes:

@@ -1,7 +1,7 @@
 [project]
 name = "civicpulse-api"
 version = "0.1.0"
-description = "CivicPulse API — message & survey intelligence backend (Phase 0 foundation)."
+description = "CivicPulse API — campaign workspace and bounded AI message workflow backend."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115,<1.0",
@@ -11,6 +11,13 @@ dependencies = [
     "sqlalchemy>=2.0,<3.0",
     "psycopg[binary]>=3.2,<4.0",
     "alembic>=1.13,<2.0",
+    # Phase 2 (AI Message Studio). The modular packages only — the `langchain`
+    # umbrella distribution is deliberately not used, because nothing here
+    # needs agents, tools, memory, or the community integrations it pulls in.
+    # `langchain-core` supplies the prompt templates and Runnable interface;
+    # `langchain-openai` supplies the one chat model the live provider uses.
+    "langchain-core>=1.5,<2.0",
+    "langchain-openai>=1.4,<2.0",
 ]
 
 [project.optional-dependencies]

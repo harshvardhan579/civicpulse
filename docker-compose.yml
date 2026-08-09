@@ -1,0 +1,92 @@
+# CivicPulse — local development stack.
+#
+# Ports on the host:
+#   frontend   http://localhost:5173
+#   backend    http://localhost:8000
+#   postgres   localhost:5433  (container-internal port is 5432)
+#
+# Host port 5433 is used deliberately so that an existing native PostgreSQL
+# server on 5432 keeps working untouched. Services talk to each other over the
+# Compose network by service name, e.g. postgres:5432 — never localhost.
+#
+# The credentials below are throwaway local development defaults. They are NOT
+# production secrets and must never be reused outside a developer machine.
+
+name: civicpulse
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: civicpulse-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-civicpulse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-civicpulse_local_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-civicpulse}
+    ports:
+      # host:container — nothing is bound to host port 5432.
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      # postgres:18 sets PGDATA to /var/lib/postgresql/18/docker and declares
+      # the volume one level up, so the named volume mounts there.
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      # Runs inside this container, so it uses the internal port 5432.
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -p 5432 -U ${POSTGRES_USER:-civicpulse} -d ${POSTGRES_DB:-civicpulse}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  backend:
+    build:
+      context: ./backend
+    container_name: civicpulse-backend
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # Built from the POSTGRES_* values above and always addressed by the
+      # Compose service name on its internal port.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-civicpulse}:${POSTGRES_PASSWORD:-civicpulse_local_dev}@postgres:5432/${POSTGRES_DB:-civicpulse}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+    ports:
+      - "${BACKEND_HOST_PORT:-8000}:8000"
+    volumes:
+      # Source mount enables --reload. Dependencies live in site-packages
+      # outside /app, so they are unaffected by this mount.
+      - ./backend:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command:
+      ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: civicpulse-frontend
+    restart: unless-stopped
+    environment:
+      # Resolved by the browser, not by the container, so it uses localhost.
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+      # Bind mounts on macOS/Windows do not deliver reliable file events.
+      VITE_USE_POLLING: "true"
+    ports:
+      - "${FRONTEND_HOST_PORT:-5173}:5173"
+    volumes:
+      - ./frontend:/app
+      # Anonymous volume keeps the container's node_modules from being hidden
+      # by the host directory mounted above.
+      - /app/node_modules
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+    name: civicpulse_postgres_data

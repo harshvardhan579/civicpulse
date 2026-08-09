@@ -1,0 +1,56 @@
+@import 'tailwindcss';
+
+/* Never scan build output. Inside the container the repository .gitignore is
+   absent, so Tailwind's automatic source detection would otherwise re-ingest
+   class names from a previous `dist/`, making the CSS depend on build order. */
+@source not "../dist";
+
+/* Design tokens. Tailwind v4 reads `@theme` directly — there is no
+   tailwind.config.js and no PostCSS step in this project.
+   Direction: warm off-white canvas, near-navy ink, one restrained indigo
+   accent. No gradients, no glass, no neon. */
+@theme {
+  --color-canvas: #f7f6f3;
+  --color-surface: #ffffff;
+  --color-surface-muted: #fbfaf8;
+
+  --color-line: #e6e3dc;
+  --color-line-strong: #d4cfc5;
+
+  --color-ink: #161c2b;
+  --color-ink-soft: #414a5e;
+  --color-ink-muted: #6d7488;
+
+  --color-accent: #4038a8;
+  --color-accent-hover: #332c8c;
+  --color-accent-soft: #eeeefb;
+
+  --color-positive: #1a6f52;
+  --color-positive-soft: #e7f2ed;
+  --color-caution: #9a4b1f;
+  --color-caution-soft: #fbeee4;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* A single, consistent, high-contrast focus ring across the shell. */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+}

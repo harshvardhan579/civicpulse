@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="CivicPulse">
+  <rect width="32" height="32" rx="7" fill="#4038a8" />
+  <path
+    d="M6 16.5h4.2l2.6-6.4 3.6 12 2.8-7.2 1.9 1.6H26"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="2.2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

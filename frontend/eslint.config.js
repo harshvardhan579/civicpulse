@@ -29,8 +29,10 @@ export default defineConfig([
     },
   },
   {
-    // Vite config runs in Node, not the browser.
-    files: ['vite.config.js', 'eslint.config.js'],
+    // These run in Node, not the browser: build/lint config, and Playwright
+    // (its config plus the E2E specs, which read process.env for the target
+    // URL and use Node's test-runner-provided fixtures).
+    files: ['vite.config.js', 'eslint.config.js', 'playwright.config.js', 'e2e/**/*.js'],
     languageOptions: { globals: globals.node },
   },
 ])

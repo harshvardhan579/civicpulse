@@ -1,110 +1,116 @@
-import { Inbox } from 'lucide-react'
-import { useOutletContext } from 'react-router-dom'
+import { FileWarning, Megaphone } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
-import { API_BASE_URL } from '../lib/api'
+import ActivityItem from '../components/ActivityItem'
+import CampaignCard from '../components/CampaignCard'
+import EmptyState from '../components/EmptyState'
+import ErrorState from '../components/ErrorState'
+import LoadingState from '../components/LoadingState'
+import { api } from '../lib/api'
+import { useApiResource } from '../lib/useApiResource'
 
-/** Capabilities planned for later phases. Descriptions only — no data. */
-const PLANNED_CAPABILITIES = [
-  'Fictional, nonpartisan campaign briefs',
-  'Synthetic audience segments',
-  'Structured AI message generation with critique and bounded revision',
-  'Human review of every generated message',
-  'Synthetic survey ingestion with sentiment and theme analysis',
+/** `OverviewResponse` field → stat tile label. Every number is computed server-side. */
+const STAT_TILES = [
+  { key: 'total_campaigns', label: 'Total campaigns' },
+  { key: 'draft_campaigns', label: 'Draft' },
+  { key: 'ready_campaigns', label: 'Ready' },
+  { key: 'archived_campaigns', label: 'Archived' },
+  { key: 'total_audience_segments', label: 'Audience segments' },
 ]
 
-const STATUS_TEXT = {
-  checking: 'Checking…',
-  connected: 'Connected',
-  unavailable: 'Unavailable',
-}
-
 export default function Overview() {
-  const { status, service, error } = useOutletContext()
+  const { data: overview, status, error, refresh } = useApiResource('overview', (signal) =>
+    api.getOverview({ signal }),
+  )
 
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
-      <section className="rounded-lg border border-line bg-surface p-6 shadow-sm sm:p-8 lg:col-span-2">
-        <span
-          className="grid size-10 place-items-center rounded-md border border-line bg-surface-muted text-ink-soft"
-          aria-hidden="true"
-        >
-          <Inbox size={18} />
-        </span>
-
-        <h2 className="mt-4 text-xl font-semibold tracking-tight text-ink">
-          Phase 0 — foundation ready
-        </h2>
-        <p className="mt-2 max-w-prose text-sm leading-relaxed text-ink-soft">
-          The workspace is wired end to end: this interface, the CivicPulse API,
-          and PostgreSQL. Nothing has been created yet, and there is no data to
-          show.
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-xl font-semibold tracking-tight text-ink">Overview</h1>
+        <p className="mt-1 text-sm text-ink-soft">
+          A snapshot of the synthetic campaign workspace, computed from the current database state.
         </p>
+      </div>
 
-        <h3 className="mt-6 text-xs font-medium tracking-wider text-ink-muted uppercase">
-          Planned for later phases
-        </h3>
-        <ul className="mt-3 space-y-2">
-          {PLANNED_CAPABILITIES.map((capability) => (
-            <li
-              key={capability}
-              className="flex gap-2.5 text-sm leading-relaxed text-ink-soft"
-            >
-              <span
-                className="mt-2 size-1 shrink-0 rounded-full bg-line-strong"
-                aria-hidden="true"
-              />
-              {capability}
-            </li>
-          ))}
-        </ul>
-      </section>
+      {status === 'loading' ? <LoadingState label="Loading overview…" /> : null}
+      {status === 'error' ? <ErrorState message={error} onRetry={refresh} /> : null}
 
-      <section className="rounded-lg border border-line bg-surface p-6 shadow-sm">
-        <h2 className="text-xs font-medium tracking-wider text-ink-muted uppercase">
-          Backend connection
-        </h2>
-
-        <dl className="mt-4 space-y-4 text-sm">
-          <div>
-            <dt className="text-xs text-ink-muted">Status</dt>
-            <dd className="mt-0.5 font-medium text-ink">
-              {STATUS_TEXT[status] ?? STATUS_TEXT.checking}
-            </dd>
-          </div>
-
-          <div>
-            <dt className="text-xs text-ink-muted">API base URL</dt>
-            <dd className="mt-0.5 font-mono text-xs break-all text-ink-soft">
-              {API_BASE_URL}
-            </dd>
-          </div>
-
-          {service ? (
-            <>
-              <div>
-                <dt className="text-xs text-ink-muted">Service</dt>
-                <dd className="mt-0.5 font-mono text-xs text-ink-soft">
-                  {service.service}
+      {status === 'ready' ? (
+        <>
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {STAT_TILES.map(({ key, label }) => (
+              <div key={key} className="rounded-lg border border-line bg-surface p-4 shadow-sm">
+                <dt className="text-xs text-ink-muted">{label}</dt>
+                <dd className="mt-1 text-2xl font-semibold tracking-tight text-ink">
+                  {overview[key]}
                 </dd>
               </div>
-              <div>
-                <dt className="text-xs text-ink-muted">Version</dt>
-                <dd className="mt-0.5 font-mono text-xs text-ink-soft">
-                  {service.version}
-                </dd>
-              </div>
-            </>
-          ) : null}
-        </dl>
+            ))}
+          </dl>
 
-        {status === 'unavailable' ? (
-          <p className="mt-5 rounded-md border border-caution/20 bg-caution-soft px-3 py-2.5 text-xs leading-relaxed text-caution">
-            {error ?? 'The CivicPulse API could not be reached.'} Start the stack
-            with <code className="font-mono">docker compose up -d</code>, then
-            retry.
-          </p>
-        ) : null}
-      </section>
+          <section>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold tracking-wide text-ink uppercase">
+                Recent campaigns
+              </h2>
+              <Link to="/campaigns" className="text-sm font-medium text-accent hover:underline">
+                View all
+              </Link>
+            </div>
+
+            {overview.recent_campaigns.length === 0 ? (
+              <div className="mt-3">
+                <EmptyState
+                  icon={Megaphone}
+                  title="No campaigns yet"
+                  description="Create a fictional campaign brief to get started."
+                  action={
+                    <Link
+                      to="/campaigns/new"
+                      className="inline-flex rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+                    >
+                      New campaign
+                    </Link>
+                  }
+                />
+              </div>
+            ) : (
+              <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {overview.recent_campaigns.map((campaign) => (
+                  <CampaignCard key={campaign.id} campaign={campaign} />
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold tracking-wide text-ink uppercase">
+                Recent activity
+              </h2>
+              <Link to="/activity" className="text-sm font-medium text-accent hover:underline">
+                View all
+              </Link>
+            </div>
+
+            {overview.recent_activity.length === 0 ? (
+              <div className="mt-3">
+                <EmptyState
+                  icon={FileWarning}
+                  title="No activity yet"
+                  description="Activity appears here as campaigns and audience segments are created and changed."
+                />
+              </div>
+            ) : (
+              <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-surface px-5">
+                {overview.recent_activity.map((event) => (
+                  <ActivityItem key={event.id} event={event} />
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      ) : null}
     </div>
   )
 }

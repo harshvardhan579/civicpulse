@@ -20,6 +20,7 @@ RUN mkdir -p app \
     && pip install -e ".[dev]"
 
 COPY . .
+RUN chmod +x entrypoint.sh
 
 EXPOSE 8000
 
@@ -28,4 +29,9 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=5 \
     CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=4)" || exit 1
 
+# entrypoint.sh runs `alembic upgrade head` — failing fast on a migration
+# error — before exec'ing whatever CMD (or a Compose `command:` override) is
+# supplied. There is no `Base.metadata.create_all` anywhere in the app;
+# schema changes only ever happen through this migration step.
+ENTRYPOINT ["./entrypoint.sh"]
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

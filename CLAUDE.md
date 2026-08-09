@@ -9,15 +9,21 @@ structured campaign messaging from fictional briefs, critiques and revises it
 with AI under bounded rules, keeps a human reviewer in the loop, and analyses
 synthetic survey responses for sentiment and themes.
 
-**Current phase: 0 (foundation).** Only the application shell, health/readiness
-endpoints, and local orchestration exist.
+**Current phase: 1 (campaign workspace and persistent domain foundation).**
+Fictional campaign briefs, their synthetic audience segments, and an
+immutable activity log are persisted in PostgreSQL via Alembic migrations,
+exposed through a REST API under `/api/v1`, and fully wired into the
+frontend (list/search/filter, create/edit, detail with segment management,
+and an activity feed). See [docs/DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md) for
+the entities and [docs/DECISIONS.md](docs/DECISIONS.md) for why they're
+built the way they are.
 
 ## Stack
 
 | Layer     | Choices                                                                       |
 | --------- | ----------------------------------------------------------------------------- |
-| Frontend  | React 19, Vite 8, JavaScript (not TypeScript), Tailwind CSS v4, React Router 7, Lucide React, Vitest, React Testing Library, ESLint |
-| Backend   | Python 3.12, FastAPI, Pydantic v2 + pydantic-settings, SQLAlchemy 2.x, psycopg 3, pytest, httpx, Ruff, Uvicorn |
+| Frontend  | React 19, Vite 8, JavaScript (not TypeScript), Tailwind CSS v4, React Router 7, Lucide React, Vitest, React Testing Library, Playwright, ESLint |
+| Backend   | Python 3.12, FastAPI, Pydantic v2 + pydantic-settings, SQLAlchemy 2.x, Alembic, psycopg 3, pytest, httpx, Ruff, Uvicorn |
 | Data      | PostgreSQL 18 in Docker with a persistent named volume                        |
 | Local ops | Docker Compose (no top-level `version` key)                                   |
 
@@ -33,13 +39,20 @@ docker compose ps                      # service and health status
 docker compose logs -f backend         # follow logs
 docker compose down                    # stop (add -v to drop the DB volume)
 
+docker compose exec backend python -m app.scripts.seed_demo   # idempotent demo data
+docker compose exec backend alembic heads                     # must be exactly one
+docker compose exec backend alembic upgrade head               # normally automatic on container start
+
 docker compose exec backend pytest -q
 docker compose exec backend ruff check .
 docker compose exec backend ruff format .
+docker compose exec backend pip check
 
 docker compose exec frontend npm run test    # single run, not watch
 docker compose exec frontend npm run lint
 docker compose exec frontend npm run build
+
+cd frontend && npm run test:e2e        # Playwright, from the host, against the running stack
 ```
 
 ## Ports
@@ -68,6 +81,16 @@ docker compose exec frontend npm run build
 7. **Never log or commit secrets.** API keys belong in a local `.env` only.
    `.env.example` holds empty placeholders.
 8. **Respect phase scope.** Do not add dependencies for deferred features.
+9. **Schema changes are migrations.** Never call `Base.metadata.create_all()`
+   against a real database and never hand-edit a schema without a matching
+   Alembic revision. Autogenerate, then read the result before trusting it —
+   it has missed things before (see docs/DECISIONS.md, Phase 1 §3) and
+   doesn't always clean up enum types on downgrade (§1 of the same section
+   covers the migrations-on-startup entrypoint).
+10. **Activity events are a one-way log.** Only
+    `app.services.activity.record_event` may insert one, and only after a
+    mutation has actually committed something. Do not add a write endpoint
+    for activity, and do not emit an event for a no-op update.
 
 ## Scope and safety
 
@@ -81,8 +104,13 @@ All campaign, audience, message, and survey data is synthetic. Anything that
 looks like a statistic must come from real computation over that synthetic data
 — never invent numbers for display.
 
-Deferred until their own phases: campaign models and CRUD, audience segments,
-Alembic migrations, OpenAI/LangChain/LangGraph and prompts, message generation,
-survey upload, sentiment analysis, embeddings, clustering, charts,
-authentication, Kubernetes, AWS, Terraform, CI pipelines, Redis/RabbitMQ/Kafka,
-and background workers.
+Deferred until their own phases: OpenAI/LangChain/LangGraph and prompts,
+message generation and critique, survey upload, sentiment analysis,
+embeddings, clustering, charts, authentication, Kubernetes, AWS, Terraform,
+CI pipelines, Redis/RabbitMQ/Kafka, WebSockets, and background workers.
+
+Campaign models and CRUD, audience segments, and Alembic migrations shipped
+in Phase 1 — see above. `is_synthetic` is not a field on any create/update
+schema (attempting to set it returns `422`, not a silently-ignored value),
+and `AudienceSegment` has no field for demographics, party affiliation, or
+any other sensitive trait. Keep it that way when extending either schema.

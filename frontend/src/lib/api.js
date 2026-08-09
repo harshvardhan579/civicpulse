@@ -13,16 +13,48 @@ export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || DEFAULT_BASE_URL
 ).replace(/\/+$/, '')
 
-/** Error raised for transport failures and non-2xx responses. */
+/**
+ * Error raised for transport failures and non-2xx responses.
+ *
+ * `fieldErrors` carries FastAPI's structured 422 validation detail (an array
+ * of `{loc, msg, type}` entries) when the response provided one, so a form
+ * can show a message next to the specific field that failed instead of only
+ * a generic banner.
+ */
 export class ApiError extends Error {
-  constructor(message, { status = null, cause = undefined } = {}) {
+  constructor(message, { status = null, fieldErrors = null, cause = undefined } = {}) {
     super(message, { cause })
     this.name = 'ApiError'
     this.status = status
+    this.fieldErrors = fieldErrors
   }
 }
 
+/** Build a `?a=1&b=2` query string, dropping undefined, null, and empty values. */
+function toQueryString(params) {
+  if (!params) return ''
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') continue
+    search.set(key, String(value))
+  }
+  const query = search.toString()
+  return query ? `?${query}` : ''
+}
+
+/** Turn a FastAPI 422 `detail` array into one readable sentence. */
+function describeFieldErrors(detail) {
+  return detail
+    .map((entry) => {
+      const field = Array.isArray(entry.loc) ? entry.loc.at(-1) : null
+      const label = field && field !== 'body' ? `${field}: ` : ''
+      return `${label}${entry.msg}`
+    })
+    .join(' ')
+}
+
 async function readJson(response) {
+  if (response.status === 204) return null
   try {
     return await response.json()
   } catch {
@@ -54,10 +86,15 @@ async function request(path, { method = 'GET', body, headers, signal } = {}) {
   const payload = await readJson(response)
 
   if (!response.ok) {
-    const detail =
-      typeof payload?.detail === 'string' ? payload.detail : undefined
+    const detail = payload?.detail
+    if (Array.isArray(detail)) {
+      throw new ApiError(describeFieldErrors(detail) || 'The submitted data is invalid.', {
+        status: response.status,
+        fieldErrors: detail,
+      })
+    }
     throw new ApiError(
-      detail ?? `The API responded with status ${response.status}.`,
+      typeof detail === 'string' ? detail : `The API responded with status ${response.status}.`,
       { status: response.status },
     )
   }
@@ -65,7 +102,45 @@ async function request(path, { method = 'GET', body, headers, signal } = {}) {
   return payload
 }
 
+function get(path, params, options = {}) {
+  return request(`${path}${toQueryString(params)}`, { ...options, method: 'GET' })
+}
+
 export const api = {
   /** Liveness probe used by the connection indicator. */
   getHealth: (options) => request('/health', options),
+
+  // --- Campaigns ---------------------------------------------------------
+  listCampaigns: ({ q, status, limit, offset, signal } = {}) =>
+    get('/api/v1/campaigns', { q, status, limit, offset }, { signal }),
+  getCampaign: (campaignId, options) => get(`/api/v1/campaigns/${campaignId}`, null, options),
+  createCampaign: (body) => request('/api/v1/campaigns', { method: 'POST', body }),
+  updateCampaign: (campaignId, body) =>
+    request(`/api/v1/campaigns/${campaignId}`, { method: 'PATCH', body }),
+  deleteCampaign: (campaignId) =>
+    request(`/api/v1/campaigns/${campaignId}`, { method: 'DELETE' }),
+
+  // --- Audience segments ---------------------------------------------------
+  listSegments: (campaignId, options) =>
+    get(`/api/v1/campaigns/${campaignId}/segments`, null, options),
+  createSegment: (campaignId, body) =>
+    request(`/api/v1/campaigns/${campaignId}/segments`, { method: 'POST', body }),
+  updateSegment: (campaignId, segmentId, body) =>
+    request(`/api/v1/campaigns/${campaignId}/segments/${segmentId}`, {
+      method: 'PATCH',
+      body,
+    }),
+  deleteSegment: (campaignId, segmentId) =>
+    request(`/api/v1/campaigns/${campaignId}/segments/${segmentId}`, { method: 'DELETE' }),
+
+  // --- Activity ------------------------------------------------------------
+  listActivity: ({ campaignId, eventType, limit, offset, signal } = {}) =>
+    get(
+      '/api/v1/activity',
+      { campaign_id: campaignId, event_type: eventType, limit, offset },
+      { signal },
+    ),
+
+  // --- Overview --------------------------------------------------------------
+  getOverview: (options) => get('/api/v1/overview', null, options),
 }

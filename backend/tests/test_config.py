@@ -15,9 +15,7 @@ from app.core.config import Settings
 def test_cors_origins_parses_a_comma_separated_environment_value(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(
-        "CORS_ORIGINS", "http://localhost:5173,https://civicpulse.example"
-    )
+    monkeypatch.setenv("CORS_ORIGINS", "http://localhost:5173,https://civicpulse.example")
 
     settings = Settings()
 
@@ -57,12 +55,8 @@ def test_defaults_apply_when_the_environment_is_empty(
 def test_database_url_is_read_from_the_environment(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv(
-        "DATABASE_URL", "postgresql+psycopg://user:secret@postgres:5432/civicpulse"
-    )
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://user:secret@postgres:5432/civicpulse")
 
     settings = Settings()
 
-    assert settings.database_url == (
-        "postgresql+psycopg://user:secret@postgres:5432/civicpulse"
-    )
+    assert settings.database_url == ("postgresql+psycopg://user:secret@postgres:5432/civicpulse")

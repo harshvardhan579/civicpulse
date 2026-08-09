@@ -10,7 +10,9 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterator
 from functools import lru_cache
+from typing import Annotated
 
+from fastapi import Depends
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
@@ -48,10 +50,24 @@ def get_sessionmaker() -> sessionmaker[Session]:
 def get_session() -> Iterator[Session]:
     """FastAPI dependency yielding a scoped SQLAlchemy session.
 
-    No route uses this yet; it is the seam that Phase 1 models will build on.
+    Services are responsible for committing their own transaction once every
+    change validates. Any exception that reaches this dependency rolls the
+    transaction back explicitly, so a route that raises never leaves a partial
+    mutation (e.g. a campaign with only some of its initial segments) visible
+    to the next request.
     """
-    with get_sessionmaker()() as session:
+    session = get_sessionmaker()()
+    try:
         yield session
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
+
+
+SessionDep = Annotated[Session, Depends(get_session)]
+"""Shared FastAPI dependency type alias for an injected database session."""
 
 
 def check_database_connection() -> None:
@@ -69,9 +85,7 @@ def check_database_connection() -> None:
         # Logged server-side with a traceback for debugging. SQLAlchemy masks
         # the password in URL representations, and the HTTP response below
         # never includes any of this detail.
-        logger.warning(
-            "Database readiness probe failed (%s)", type(exc).__name__, exc_info=True
-        )
+        logger.warning("Database readiness probe failed (%s)", type(exc).__name__, exc_info=True)
         raise DatabaseUnavailableError("Database readiness probe failed") from exc
 
 

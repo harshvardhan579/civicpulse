@@ -13,22 +13,27 @@ feeding what it learns back into the next round of message generation.
 > and demonstration. No real voter data is used, and the project does not
 > support individually targeted political persuasion.
 
-## Status: Phase 2A (AI Message Studio — backend)
+## Status: Phase 2 complete — AI Message Studio
 
 Phase 1 delivered the persistent campaign workspace: campaign briefs, the
 synthetic audience segments they account for, and an activity log, backed by
 PostgreSQL through Alembic migrations with a full REST API and UI.
 
-**Phase 2A adds the AI Message Studio backend.** From a stored brief and its
+**Phase 2 adds the AI Message Studio, end to end.** From a stored brief and its
 selected synthetic segments it generates structured message variants, runs a
-structured critic over every one, applies **at most one** bounded revision, and
-persists the whole trace for human approve/reject/edit. The workflow is
-LangChain-backed, makes **at most three provider calls per run** regardless of
-variant count, and ships with a deterministic fake provider so the feature is
-fully exercisable and testable without an API key or a paid call.
+structured critic over every one, applies a deterministic unsupported-claim
+check, revises flagged variants **at most once**, and routes every candidate
+through human approve / reject / edit — with the whole trace persisted and
+reload-safe.
 
-The Message Studio **frontend arrives in Phase 2B**; today the feature is
-reachable through the REST API only.
+The workflow is LangChain-backed, makes **at most three provider calls per run**
+regardless of variant count, and ships with a deterministic fake provider so the
+feature is fully demoable and testable without an API key or a paid call.
+
+**Survey Intelligence is the next vertical slice** — synthetic survey ingestion
+and deterministic response analytics (product-story item 5).
+
+![Message run trace](docs/screenshots/message-run-trace-1440x900.png)
 
 **What exists today**
 
@@ -46,19 +51,21 @@ reachable through the REST API only.
 - Backend and frontend unit/component test suites, a Playwright end-to-end
   workflow test against the live stack, linting, and a production frontend
   build.
-- **AI Message Studio backend** (Phase 2A): `message_runs` and
+- **AI Message Studio** (Phase 2): a launcher at `/messages` and a
+  deep-linkable run trace at `/messages/runs/:runId`, plus `message_runs` and
   `message_variants` tables, a `generate → critique → bounded revise` workflow
   built on LangChain, a deterministic unsupported **digit-based** numeric/date
   claim scan that can force a revision the model did not ask for, versioned
   provenance snapshots validated on every read, retry that reuses the original
   snapshot exactly, and human approve/reject/edit — all under
-  `/api/v1/message-studio` and `/api/v1/message-runs`. See
+  `/api/v1/message-studio` and `/api/v1/message-runs`. The run trace shows the
+  five workflow stages, all seven critique dimensions, the deterministic claim
+  findings, and the original alongside every revision. See
   [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md).
 - Documentation of the domain model (see [docs/DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md))
   and a guided demo script (see [docs/DEMO.md](docs/DEMO.md)).
 
-**What does not exist yet** — the Message Studio UI (Phase 2B), survey
-ingestion and analytics, BERT sentiment, embeddings/clustering, RAG, charts,
+**What does not exist yet** — survey ingestion and analytics, BERT sentiment, embeddings/clustering, RAG, charts,
 authentication, and any cloud/CI/queue infrastructure. Those arrive in later
 phases; see [Scope and safety](CLAUDE.md#scope-and-safety) for the full
 boundary.

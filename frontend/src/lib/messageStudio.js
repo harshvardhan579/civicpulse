@@ -1,0 +1,169 @@
+/**
+ * Presentation helpers for the Message Studio.
+ *
+ * Every stage state here is *derived from persisted run and variant data* —
+ * nothing is fabricated. The backend returns no per-stage timestamps and the
+ * POST is synchronous, so the UI must never imply it watched the workflow run.
+ * It reports what the stored trace says happened, after the fact.
+ */
+
+export const CHANNEL_LABELS = {
+  community_update: 'Community update',
+  flyer_blurb: 'Flyer blurb',
+  faq_answer: 'FAQ answer',
+}
+
+export const OBJECTIVE_LABELS = {
+  explain_proposal: 'Explain the proposal',
+  invite_feedback: 'Invite feedback',
+  answer_common_question: 'Answer a common question',
+}
+
+export const RUN_STATUS_PRESENTATION = {
+  running: { label: 'Running', tone: 'neutral' },
+  succeeded: { label: 'Succeeded', tone: 'positive' },
+  partial: { label: 'Partial', tone: 'caution' },
+  failed: { label: 'Failed', tone: 'caution' },
+}
+
+export const WORKFLOW_STATUS_LABELS = {
+  generated: 'Generated',
+  critiqued: 'Critiqued',
+  revised: 'Revised',
+}
+
+export const REVIEW_STATUS_PRESENTATION = {
+  pending: { label: 'Awaiting review', tone: 'neutral' },
+  approved: { label: 'Approved', tone: 'positive' },
+  rejected: { label: 'Rejected', tone: 'caution' },
+}
+
+/** The seven critique dimensions, in the order the backend contract defines them. */
+export const CRITIQUE_DIMENSIONS = [
+  { key: 'grounding', label: 'Grounding' },
+  { key: 'clarity', label: 'Clarity' },
+  { key: 'specificity', label: 'Specificity' },
+  { key: 'segment_relevance', label: 'Segment relevance' },
+  { key: 'tone_channel_fit', label: 'Tone & channel fit' },
+  { key: 'unsupported_claim_risk', label: 'Unsupported-claim risk' },
+  { key: 'safety_manipulation_risk', label: 'Safety & manipulation risk' },
+]
+
+export const RATING_PRESENTATION = {
+  strong: { label: 'Strong', tone: 'positive' },
+  adequate: { label: 'Adequate', tone: 'neutral' },
+  weak: { label: 'Weak', tone: 'caution' },
+}
+
+/**
+ * Text a reviewer acts on, mirroring the backend's derivation exactly:
+ * `human_edited_text ?? revised_text ?? original_text`.
+ */
+export function finalText(variant) {
+  return variant.human_edited_text || variant.revised_text || variant.original_text
+}
+
+/** Group variants by their snapshotted segment name, preserving API order. */
+export function groupBySegment(variants = []) {
+  const groups = new Map()
+  for (const variant of variants) {
+    const key = variant.segment_name_snapshot
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(variant)
+  }
+  return [...groups.entries()].map(([segmentName, items]) => ({ segmentName, variants: items }))
+}
+
+/**
+ * Derive the five workflow stages from stored data.
+ *
+ * `state` is one of: complete | skipped | partial | failed | pending | waiting.
+ * `detail` is short factual text — never a fabricated timestamp.
+ */
+export function deriveStages(run) {
+  const variants = run?.variants ?? []
+  const status = run?.status
+  const total = variants.length
+  const critiqued = variants.filter((variant) => variant.critique).length
+  const revisionRequested = variants.filter((variant) => variant.revision_requested).length
+  const revised = variants.filter((variant) => variant.revised_text).length
+  const flaggedOriginals = variants.filter(
+    (variant) => variant.original_claim_scan?.flagged,
+  ).length
+  const reviewed = variants.filter((variant) => variant.review_status !== 'pending').length
+
+  const generation =
+    total > 0
+      ? { state: 'complete', detail: `${total} variant${total === 1 ? '' : 's'} generated` }
+      : {
+          state: status === 'running' ? 'pending' : 'failed',
+          detail: status === 'running' ? 'Not finished' : 'No variants produced',
+        }
+
+  let critique
+  if (critiqued === total && total > 0) {
+    critique = { state: 'complete', detail: `${critiqued} critiqued across 7 dimensions` }
+  } else if (critiqued > 0) {
+    critique = { state: 'partial', detail: `${critiqued} of ${total} critiqued` }
+  } else {
+    critique = {
+      state: total > 0 ? 'failed' : 'pending',
+      detail: total > 0 ? 'Stage did not complete' : 'Not reached',
+    }
+  }
+
+  const claimCheck =
+    critiqued > 0 || total > 0
+      ? {
+          state: 'complete',
+          detail:
+            flaggedOriginals > 0
+              ? `${flaggedOriginals} variant${flaggedOriginals === 1 ? '' : 's'} with values absent from the brief`
+              : 'No unsupported digit-based values detected',
+        }
+      : { state: 'pending', detail: 'Not reached' }
+
+  let revision
+  if (revisionRequested === 0 && critiqued === total && total > 0) {
+    revision = { state: 'skipped', detail: 'No variant required revision' }
+  } else if (revised > 0 && revised === revisionRequested) {
+    revision = {
+      state: 'complete',
+      detail: `${revised} revised once${revisionRequested === total ? '' : ` of ${total}`}`,
+    }
+  } else if (revisionRequested > 0 && revised === 0) {
+    revision = { state: 'failed', detail: `${revisionRequested} requested, stage did not complete` }
+  } else if (revisionRequested > 0) {
+    revision = { state: 'partial', detail: `${revised} of ${revisionRequested} revised` }
+  } else {
+    revision = { state: 'pending', detail: 'Not reached' }
+  }
+
+  const review =
+    total === 0
+      ? { state: 'pending', detail: 'Nothing to review' }
+      : reviewed === total
+        ? { state: 'complete', detail: `${reviewed} of ${total} reviewed` }
+        : { state: 'waiting', detail: `${total - reviewed} awaiting review` }
+
+  return [
+    { key: 'generation', label: 'Generation', ...generation },
+    { key: 'critique', label: 'AI critique', ...critique },
+    { key: 'claim_check', label: 'Deterministic claim check', ...claimCheck },
+    { key: 'revision', label: 'Bounded revision', ...revision },
+    { key: 'review', label: 'Human review', ...review },
+  ]
+}
+
+/** Total tokens across the run, or null when the provider reported none. */
+export function totalTokens(run) {
+  const total = run?.provider_metadata?.total?.total_tokens
+  return typeof total === 'number' ? total : null
+}
+
+/** Retry is offered for failed, partial, and stale running runs. */
+export function canRetry(run) {
+  if (!run) return false
+  if (run.status === 'failed' || run.status === 'partial') return true
+  return run.status === 'running' && run.is_stale === true
+}

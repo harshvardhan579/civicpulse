@@ -10,7 +10,7 @@ export const NAV_ITEMS = [
   { label: 'Overview', icon: LayoutDashboard, to: '/', end: true },
   { label: 'Campaigns', icon: Megaphone, to: '/campaigns' },
   { label: 'Activity', icon: History, to: '/activity' },
-  { label: 'Messages', icon: MessageSquareText },
+  { label: 'Messages', icon: MessageSquareText, to: '/messages' },
   { label: 'Survey Data', icon: ClipboardList },
   { label: 'Insights', icon: ChartLine },
 ]

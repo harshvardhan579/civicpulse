@@ -143,4 +143,15 @@ export const api = {
 
   // --- Overview --------------------------------------------------------------
   getOverview: (options) => get('/api/v1/overview', null, options),
+
+  // --- Message Studio --------------------------------------------------------
+  getMessageStudioConfig: (options) => get('/api/v1/message-studio/config', null, options),
+  listMessageRuns: (campaignId, { limit, offset, signal } = {}) =>
+    get(`/api/v1/campaigns/${campaignId}/message-runs`, { limit, offset }, { signal }),
+  createMessageRun: (campaignId, body) =>
+    request(`/api/v1/campaigns/${campaignId}/message-runs`, { method: 'POST', body }),
+  getMessageRun: (runId, options) => get(`/api/v1/message-runs/${runId}`, null, options),
+  retryMessageRun: (runId) => request(`/api/v1/message-runs/${runId}/retry`, { method: 'POST' }),
+  reviewMessageVariant: (runId, variantId, body) =>
+    request(`/api/v1/message-runs/${runId}/variants/${variantId}`, { method: 'PATCH', body }),
 }

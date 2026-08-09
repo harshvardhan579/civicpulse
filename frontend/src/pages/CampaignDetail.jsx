@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { ArrowLeft, Pencil, Plus, Sparkles, Trash2, Users } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -116,7 +116,14 @@ export default function CampaignDetail() {
             </p>
           </div>
 
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Link
+              to={`/messages?campaign=${campaign.id}`}
+              className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+            >
+              <Sparkles size={14} aria-hidden="true" />
+              Open Message Studio
+            </Link>
             <Link
               to={`/campaigns/${campaign.id}/edit`}
               className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-line-strong hover:text-ink"

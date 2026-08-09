@@ -9,10 +9,14 @@ structured campaign messaging from fictional briefs, critiques and revises it
 with AI under bounded rules, keeps a human reviewer in the loop, and analyses
 synthetic survey responses for sentiment and themes.
 
-**Current phase: 2A (AI Message Studio — backend).** Phase 1's campaign
-workspace is complete and tagged `phase-1-complete`. Phase 2A adds the
-generate → critique → bounded-revision → human-review workflow behind the REST
-API; its UI lands in Phase 2B. See [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md).
+**Current phase: 2 complete (AI Message Studio).** Phase 1's campaign workspace
+is tagged `phase-1-complete`. Phase 2 delivers the
+generate → critique → deterministic claim check → bounded revision → human
+review workflow, its REST API, and the Message Studio UI at `/messages` and
+`/messages/runs/:runId`. See [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md).
+
+**Next vertical slice: Survey Intelligence** — synthetic survey ingestion and
+deterministic response analytics.
 
 **Phase 1 (campaign workspace and persistent domain foundation), complete:**
 Fictional campaign briefs, their synthetic audience segments, and an

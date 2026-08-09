@@ -477,3 +477,41 @@ nobody would test. The check is now `assert_is_disposable_test_database`,
 callable without a connection, and a stub engine whose `connect()` raises
 proves the guard refuses *before* any connection is opened for names like
 `civicpulse`, `production`, `civicpulse_testing`, and empty/None.
+
+## Phase 2B — Message Studio UI
+
+### 27. One canonical studio surface, reached from a campaign
+
+The studio lives at `/messages`, with the campaign carried in the query string
+(`/messages?campaign=<id>`). Campaign detail links into it rather than
+embedding a second copy of the launcher. Two implementations of "generate
+messages for this campaign" would drift, and the run trace needs a
+deep-linkable URL of its own regardless.
+
+### 28. The workflow trace is derived, never fabricated
+
+The create request is synchronous and the backend emits no per-stage events, so
+the five-stage strip is computed from persisted run and variant data *after the
+fact*. No stage carries a timestamp, because none is recorded, and the loading
+copy says explicitly that there are no live stage updates. A progress animation
+implying the client watched the workflow run would be theatre.
+
+### 29. Three views per variant instead of one long column
+
+Final / AI critique / Trace. A reviewer usually wants the current candidate,
+sometimes the critique, and occasionally the whole chain. The original text is
+never hidden after a revision — the Trace view always shows original, revision
+reason, and revision together, which is the single most convincing thing on the
+page.
+
+### 30. Review state comes back from the server, never guessed
+
+Every approve, reject, and edit refetches the run rather than patching local
+state. The server decides the outcome — an edit resets the review to
+`pending` — and a client-side guess would eventually disagree with it.
+
+### 31. Status is text first, colour second
+
+Every chip renders its meaning as words. Tone is supplementary throughout, so
+the interface stays readable without colour perception, which also keeps the
+critique panel usable when seven ratings appear at once.

@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, FlaskConical, Sparkles } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import Chip from './Chip'
@@ -52,7 +52,18 @@ export default function RunHeader({ run }) {
         <Chip tone={status.tone}>{status.label}</Chip>
         {run.is_stale ? <Chip tone="caution">Interrupted</Chip> : null}
         <SyntheticBadge />
-        {run.provider === 'fake' ? <Chip tone="accent">Deterministic AI demo</Chip> : null}
+        {/* Provenance of *this run*, read from stored data — a reader must be
+            able to tell a live-model run from a deterministic demo one without
+            checking which provider happens to be configured right now. */}
+        {run.provider === 'fake' ? (
+          <Chip tone="accent" icon={FlaskConical}>
+            Deterministic AI demo
+          </Chip>
+        ) : (
+          <Chip tone="positive" icon={Sparkles}>
+            Live AI provider · {run.model}
+          </Chip>
+        )}
         {run.retry_of_run_id ? (
           <Chip>
             Retry of{' '}

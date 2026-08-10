@@ -50,6 +50,19 @@ describe('Message run trace', () => {
     expect(screen.getByText('2026.08-p1')).toBeInTheDocument()
   })
 
+  it('labels a live-provider run with its model, and a fake run as a demo', async () => {
+    api.getMessageRun.mockResolvedValue(run({ provider: 'openai', model: 'gpt-4o-mini' }))
+    const { unmount } = renderRun()
+    expect(await screen.findByText(/Live AI provider/)).toHaveTextContent('gpt-4o-mini')
+    expect(screen.queryByText('Deterministic AI demo')).not.toBeInTheDocument()
+    unmount()
+
+    api.getMessageRun.mockResolvedValue(run())
+    renderRun()
+    expect(await screen.findByText('Deterministic AI demo')).toBeInTheDocument()
+    expect(screen.queryByText(/Live AI provider/)).not.toBeInTheDocument()
+  })
+
   it('renders the five bounded workflow stages', async () => {
     api.getMessageRun.mockResolvedValue(run())
     renderRun()

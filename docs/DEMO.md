@@ -230,6 +230,38 @@ network, no cost. It exists so the workflow, the tests, and this demo are
 reproducible.
 
 `LLM_PROVIDER=openai` with a key and model runs the same code against a real
-model. **That path has not been exercised against a live key yet** — the
-structure, contracts, and error mapping are unit-tested, but a live smoke test
-is still outstanding. Say so rather than implying otherwise.
+model.
+
+### Live-provider smoke test — 2026-08-09
+
+The live path has been exercised **once**, deliberately and under a hard budget:
+
+| | |
+| --- | --- |
+| Date | 2026-08-09 |
+| Provider / model | `openai` / `gpt-4o-mini` |
+| Live runs performed | **1** (one campaign, one segment, one variant) |
+| Actual provider calls | **2 of 3** — generation and critique |
+| Bounded revision | **Skipped**: the critic requested none and the deterministic claim check found nothing |
+| Terminal status | `succeeded` |
+| Tokens reported | 3,057 total (2,591 in / 466 out), 7,034 ms |
+| Run id | `3b7bf7f9-43b0-40dc-9950-3bba711d88cb` |
+
+What it demonstrated: the real model returned output satisfying the generation
+contract, a critique populating **all seven dimensions** with differentiated
+ordinal ratings and per-dimension reasoning, and a clean deterministic claim
+scan. The trace persisted — a fresh `GET` after the run returns the same
+`openai` / `gpt-4o-mini` provenance, the same seven dimensions, and working
+approve / reject / edit controls, and it stays readable after the runtime is
+switched back to the fake provider.
+
+The runtime was **restored to `LLM_PROVIDER=fake` immediately afterwards**, so an
+ordinary backend recreation cannot start billing. The tracked default in
+`.env.example` remains `disabled`; only an ignored local `.env` selects a
+provider.
+
+This was one small validation run, not a production trial. It does not
+demonstrate broad validation, absence of hallucination, complete fact checking,
+strict OpenAI JSON Schema mode, streaming, or any real campaign use — and the
+deterministic claim check remains a digit-based comparison against the stored
+brief, nothing more.

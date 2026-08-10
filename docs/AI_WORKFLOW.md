@@ -413,8 +413,13 @@ It uses the default **function-calling** method, not OpenAI's strict
 `json_schema` mode, because the V1 contracts use `pattern` and
 length-constrained strings that strict mode does not support. **No claim of
 strict `json_schema` mode is made anywhere.** The guarantee is Pydantic
-validation plus reference validation, and the live path remains pending a
-manual smoke test against a real key. Usage is normalised
+validation plus reference validation.
+
+The live path was smoke-tested once on 2026-08-09 against `gpt-4o-mini`: one
+run, two provider calls, a contract-satisfying generation and a full
+seven-dimension critique, with the trace persisting correctly. See
+[DEMO.md](DEMO.md#live-provider-smoke-test--2026-08-09). That is a single small
+validation, not broad production validation. Usage is normalised
 into `ProviderMetadataV1` with per-stage and aggregate figures; **every token
 field is optional and absence is stored as absent, never as zero** — a zero
 would read as a measurement.

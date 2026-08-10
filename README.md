@@ -13,7 +13,7 @@ feeding what it learns back into the next round of message generation.
 > and demonstration. No real voter data is used, and the project does not
 > support individually targeted political persuasion.
 
-## Status: Phase 2 complete — AI Message Studio
+## Status: Phase 3A complete — Survey Intelligence backend
 
 Phase 1 delivered the persistent campaign workspace: campaign briefs, the
 synthetic audience segments they account for, and an activity log, backed by
@@ -30,8 +30,16 @@ The workflow is LangChain-backed, makes **at most three provider calls per run**
 regardless of variant count, and ships with a deterministic fake provider so the
 feature is fully demoable and testable without an API key or a paid call.
 
-**Survey Intelligence is the next vertical slice** — synthetic survey ingestion
-and deterministic response analytics (product-story item 5).
+**Phase 3A adds the Survey Intelligence backend** (product-story item 5):
+CSV import of synthetic survey responses, validation, persistence, sentiment
+classification by a **local BERT-family transformer**, aggregate results, and
+human correction stored beside the model's label rather than over it. Survey
+text never leaves the machine — the analyzer has no hosted option, and OpenAI
+is not involved. A deterministic fake analyzer keeps the feature demoable and
+testable with no model download. See
+[docs/SURVEY_INTELLIGENCE.md](docs/SURVEY_INTELLIGENCE.md).
+
+**The Survey UI is the next slice.** Phase 3A is API-only.
 
 ![Message run trace](docs/screenshots/message-run-trace-1440x900.png)
 
@@ -62,10 +70,19 @@ and deterministic response analytics (product-story item 5).
   five workflow stages, all seven critique dimensions, the deterministic claim
   findings, and the original alongside every revision. See
   [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md).
+- **Survey Intelligence backend** (Phase 3A): `survey_datasets` and
+  `survey_responses` tables, CSV import with all-or-nothing validation,
+  a `pending → running → succeeded | failed` analysis lifecycle guarded by a
+  row lock, sentiment classification through a pluggable analyzer
+  (`disabled` / `fake` / `huggingface`), aggregates computed from the stored
+  rows, and human corrections kept separate from model labels — all under
+  `/api/v1/survey`, `/api/v1/survey-datasets`, and
+  `/api/v1/campaigns/{id}/survey-datasets`. No respondent identity is stored
+  anywhere. See [docs/SURVEY_INTELLIGENCE.md](docs/SURVEY_INTELLIGENCE.md).
 - Documentation of the domain model (see [docs/DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md))
   and a guided demo script (see [docs/DEMO.md](docs/DEMO.md)).
 
-**What does not exist yet** — survey ingestion and analytics, BERT sentiment, embeddings/clustering, RAG, charts,
+**What does not exist yet** — a Survey UI, themes/topic modelling, embeddings/clustering, RAG, charts,
 authentication, and any cloud/CI/queue infrastructure. Those arrive in later
 phases; see [Scope and safety](CLAUDE.md#scope-and-safety) for the full
 boundary.
@@ -88,6 +105,22 @@ curl -sS http://localhost:8000/api/v1/message-studio/config
 `/config` reports whether the studio is usable and whether the active provider
 is the deterministic demo. It never returns the key, a key prefix, or a key
 length.
+
+### Using Survey Intelligence
+
+Also off by default, and it has no credential of any kind — the analyzer is
+either a local model or a deterministic stand-in.
+
+```bash
+# Deterministic demo analyzer — no model, no download, no network.
+SURVEY_ANALYZER_PROVIDER=fake docker compose up -d backend
+
+# The real local transformer (cardiffnlp/twitter-roberta-base-sentiment-latest).
+# The first analysis downloads ~500 MB into the civicpulse_hf_cache volume.
+SURVEY_ANALYZER_PROVIDER=huggingface docker compose up -d backend
+
+curl -sS http://localhost:8000/api/v1/survey/config
+```
 
 ## Requirements
 
@@ -173,11 +206,14 @@ backend/    FastAPI application, SQLAlchemy models, Alembic migrations,
             services, tests, and container definition
 frontend/   React + Vite application, components, pages, unit/component
             tests, a Playwright E2E spec, and container definition
-docs/       Architecture decisions, domain model, and a demo script
+docs/       Architecture decisions, domain model, the AI workflow, survey
+            intelligence, and a demo script
 ```
 
 Design and scope decisions are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 The persisted domain — entities, relationships, and why the audit columns
 work the way they do — is in [docs/DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md).
+The bounded AI message workflow is in [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md),
+and the survey pipeline in [docs/SURVEY_INTELLIGENCE.md](docs/SURVEY_INTELLIGENCE.md).
 A guided walkthrough of the running app is in [docs/DEMO.md](docs/DEMO.md).
 Conventions for AI coding sessions are in [CLAUDE.md](CLAUDE.md).

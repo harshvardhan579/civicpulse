@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from app.api.routes import activity, campaigns, health, message_studio, overview
+from app.api.routes import activity, campaigns, health, message_studio, overview, survey
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -22,4 +22,9 @@ v1_router.include_router(overview.router)
 v1_router.include_router(message_studio.campaign_runs_router)
 v1_router.include_router(message_studio.runs_router)
 v1_router.include_router(message_studio.studio_router)
+# Survey Intelligence: campaign-scoped import and listing, top-level dataset
+# access so a dataset can be deep-linked, and the analyzer configuration probe.
+v1_router.include_router(survey.campaign_datasets_router)
+v1_router.include_router(survey.datasets_router)
+v1_router.include_router(survey.survey_router)
 api_router.include_router(v1_router)

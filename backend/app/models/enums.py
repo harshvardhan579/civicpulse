@@ -74,6 +74,31 @@ class VariantReviewStatus(StrEnum):
     REJECTED = "rejected"
 
 
+class SurveyDatasetStatus(StrEnum):
+    """Analysis lifecycle of one imported survey dataset.
+
+    Import always produces ``pending``: responses are persisted and validated
+    before any model runs, so a failed analysis never costs the upload.
+    """
+
+    PENDING = "pending"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+class SentimentLabel(StrEnum):
+    """The three classes this project supports.
+
+    Sentiment estimation only. Nothing here infers respondent intent, voting
+    behaviour, demographics, or party affiliation, and no such class exists.
+    """
+
+    POSITIVE = "positive"
+    NEUTRAL = "neutral"
+    NEGATIVE = "negative"
+
+
 class EntityType(StrEnum):
     """Kind of entity an :class:`~app.models.activity_event.ActivityEvent` describes."""
 
@@ -81,6 +106,8 @@ class EntityType(StrEnum):
     AUDIENCE_SEGMENT = "audience_segment"
     MESSAGE_RUN = "message_run"
     MESSAGE_VARIANT = "message_variant"
+    SURVEY_DATASET = "survey_dataset"
+    SURVEY_RESPONSE = "survey_response"
 
 
 class ActivityEventType(StrEnum):
@@ -106,6 +133,12 @@ class ActivityEventType(StrEnum):
     MESSAGE_VARIANT_APPROVED = "message_variant.approved"
     MESSAGE_VARIANT_REJECTED = "message_variant.rejected"
     MESSAGE_VARIANT_EDITED = "message_variant.edited"
+    # Phase 3. Descriptions carry dataset names and counts only — never any
+    # survey-response text.
+    SURVEY_DATASET_IMPORTED = "survey_dataset.imported"
+    SURVEY_ANALYSIS_SUCCEEDED = "survey_dataset.analysis_succeeded"
+    SURVEY_ANALYSIS_FAILED = "survey_dataset.analysis_failed"
+    SURVEY_RESPONSE_CORRECTED = "survey_response.corrected"
 
 
 PHASE_2_EVENT_TYPES: frozenset[ActivityEventType] = frozenset(
@@ -124,3 +157,18 @@ PHASE_2_ENTITY_TYPES: frozenset[EntityType] = frozenset(
     {EntityType.MESSAGE_RUN, EntityType.MESSAGE_VARIANT}
 )
 """Entity-type values added by Phase 2, referenced by the same downgrade."""
+
+PHASE_3_EVENT_TYPES: frozenset[ActivityEventType] = frozenset(
+    {
+        ActivityEventType.SURVEY_DATASET_IMPORTED,
+        ActivityEventType.SURVEY_ANALYSIS_SUCCEEDED,
+        ActivityEventType.SURVEY_ANALYSIS_FAILED,
+        ActivityEventType.SURVEY_RESPONSE_CORRECTED,
+    }
+)
+"""Values added by Phase 3, referenced by the survey migration's downgrade."""
+
+PHASE_3_ENTITY_TYPES: frozenset[EntityType] = frozenset(
+    {EntityType.SURVEY_DATASET, EntityType.SURVEY_RESPONSE}
+)
+"""Entity-type values added by Phase 3, referenced by the same downgrade."""

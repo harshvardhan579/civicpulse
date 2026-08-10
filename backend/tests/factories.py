@@ -52,3 +52,20 @@ def segment_payload(**overrides: Any) -> dict:
     }
     payload.update(overrides)
     return payload
+
+
+def survey_csv(
+    rows: list[tuple[str, str | None]] | None = None,
+    *,
+    header: str = "response,segment",
+) -> bytes:
+    """Build a small CSV body. Every row is obviously synthetic."""
+    rows = rows or [
+        ("The new crossings are great and feel much safer", "Riders"),
+        ("I am frustrated by the delays on this project", "Parents"),
+        ("Unclear when the work actually starts", "Neighbours"),
+    ]
+    lines = [header]
+    for text, segment in rows:
+        lines.append(f'"{text}","{segment}"' if segment is not None else f'"{text}"')
+    return ("\n".join(lines) + "\n").encode("utf-8")

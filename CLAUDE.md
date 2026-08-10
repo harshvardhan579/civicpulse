@@ -9,14 +9,18 @@ structured campaign messaging from fictional briefs, critiques and revises it
 with AI under bounded rules, keeps a human reviewer in the loop, and analyses
 synthetic survey responses for sentiment and themes.
 
-**Current phase: 2 complete (AI Message Studio).** Phase 1's campaign workspace
-is tagged `phase-1-complete`. Phase 2 delivers the
+**Current phase: 3A complete (Survey Intelligence backend).** Phase 1's
+campaign workspace is tagged `phase-1-complete`. Phase 2 delivers the
 generate → critique → deterministic claim check → bounded revision → human
 review workflow, its REST API, and the Message Studio UI at `/messages` and
 `/messages/runs/:runId`. See [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md).
 
-**Next vertical slice: Survey Intelligence** — synthetic survey ingestion and
-deterministic response analytics.
+**Phase 3A (Survey Intelligence backend), complete:** CSV import of synthetic
+survey responses, all-or-nothing validation, persistence, sentiment
+classification by a local BERT-family transformer, aggregates computed from the
+stored rows, and human correction stored beside the model label. API-only —
+there is no Survey UI yet, and that is the next slice. See
+[docs/SURVEY_INTELLIGENCE.md](docs/SURVEY_INTELLIGENCE.md).
 
 **Phase 1 (campaign workspace and persistent domain foundation), complete:**
 Fictional campaign briefs, their synthetic audience segments, and an
@@ -33,6 +37,7 @@ built the way they are.
 | --------- | ----------------------------------------------------------------------------- |
 | Frontend  | React 19, Vite 8, JavaScript (not TypeScript), Tailwind CSS v4, React Router 7, Lucide React, Vitest, React Testing Library, Playwright, ESLint |
 | Backend   | Python 3.12, FastAPI, Pydantic v2 + pydantic-settings, SQLAlchemy 2.x, Alembic, psycopg 3, pytest, httpx, Ruff, Uvicorn |
+| AI        | LangChain (`langchain-core`, `langchain-openai`) for messaging; `transformers` + CPU-only `torch` for local survey sentiment |
 | Data      | PostgreSQL 18 in Docker with a persistent named volume                        |
 | Local ops | Docker Compose (no top-level `version` key)                                   |
 
@@ -138,6 +143,23 @@ cd frontend && npm run test:e2e        # Playwright, from the host, against the 
 16. **Versioned JSON dispatches on read.** Persisted contracts are frozen
     `*V1` models; add a `*V2` alongside and register it rather than editing a
     `*V1` that historical rows were written with.
+17. **Survey analysis stays local and off OpenAI.** `SurveyAnalyzerProvider`
+    has exactly three values — `disabled`, `fake`, `huggingface` — and no
+    module under `app/survey` may import `langchain` or `openai`. Adding a
+    hosted analyzer would send survey text to a third party; don't.
+18. **The fake analyzer never impersonates the model.** It is keyword cues
+    plus a SHA-256 fallback (never Python `hash()`, which is salted per
+    process). `/survey/config` must keep reporting `is_deterministic_demo`
+    truthfully, and no surface may name a transformer that did not run.
+19. **A model label is never overwritten and never partially written.**
+    Corrections go to `human_sentiment` beside `model_sentiment`; a failed
+    analysis clears every model label rather than leaving some rows classified.
+    `model_distribution` reports the classifier, `effective_distribution`
+    reports the classifier as corrected — both computed from stored rows.
+20. **Survey response text never leaves its table.** Not into an activity
+    description, not into a log line, not into an error message. Analyzer
+    failures log the upstream exception's class name only, because loader and
+    tokenizer errors routinely embed the offending input.
 
 ## Scope and safety
 
@@ -151,8 +173,8 @@ All campaign, audience, message, and survey data is synthetic. Anything that
 looks like a statistic must come from real computation over that synthetic data
 — never invent numbers for display.
 
-Deferred until their own phases: LangGraph, survey upload, sentiment analysis,
-embeddings, clustering, RAG, charts, authentication, Kubernetes, AWS,
+Deferred until their own phases: LangGraph, the Survey UI, topic modelling and
+themes, embeddings, clustering, RAG, charts, authentication, Kubernetes, AWS,
 Terraform, CI pipelines, Redis/RabbitMQ/Kafka, WebSockets, and background
 workers. **No outbound sending of any kind** — no email, SMS, social, or
 publication — is in scope for this project at all; nothing may model a
@@ -163,12 +185,22 @@ LangChain and prompts shipped in Phase 2A (`langchain-core` and
 explicitly **not** LangGraph: the workflow is acyclic and bounded, and its
 state already lives in PostgreSQL).
 
+Survey sentiment shipped in Phase 3A: `transformers` running
+`cardiffnlp/twitter-roberta-base-sentiment-latest` locally on CPU, with `torch`
+installed from PyTorch's **CPU wheel index** (the default PyPI wheel pulls
+~3.5 GB of CUDA packages that cannot run here). Survey analysis is a strictly
+separate path from the Message Studio and **must never use OpenAI or any hosted
+model** — survey text does not leave the machine.
+
 Campaign models and CRUD, audience segments, and Alembic migrations shipped
 in Phase 1 — see above. `is_synthetic` is not a field on any create/update
 schema (attempting to set it returns `422`, not a silently-ignored value),
 and `AudienceSegment` has no field for demographics, party affiliation, or
-any other sensitive trait. The same rule extends to `MessageRun` and
-`MessageVariant`: no respondent, recipient, contact, demographic, party, or
-device field may be added, and `tests/test_message_privacy.py` asserts this
+any other sensitive trait. The same rule extends to `MessageRun`,
+`MessageVariant`, `SurveyDataset`, and `SurveyResponse`: no respondent,
+recipient, contact, demographic, party, or device field may be added, and
+`tests/test_message_privacy.py` and `tests/test_survey_privacy.py` assert this
 against `Base.metadata` so a violation fails the suite rather than only code
-review.
+review. A survey response belongs to a dataset and to nobody — there is no
+respondent id, not even a pseudonymous one, because that would still permit
+linking a person's answers across datasets.

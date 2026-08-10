@@ -11,6 +11,9 @@ dependencies = [
     "sqlalchemy>=2.0,<3.0",
     "psycopg[binary]>=3.2,<4.0",
     "alembic>=1.13,<2.0",
+    # Required by FastAPI to parse the multipart CSV upload the survey
+    # importer accepts; FastAPI raises at import time without it.
+    "python-multipart>=0.0.9,<1.0",
     # Phase 2 (AI Message Studio). The modular packages only — the `langchain`
     # umbrella distribution is deliberately not used, because nothing here
     # needs agents, tools, memory, or the community integrations it pulls in.
@@ -18,6 +21,17 @@ dependencies = [
     # `langchain-openai` supplies the one chat model the live provider uses.
     "langchain-core>=1.5,<2.0",
     "langchain-openai>=1.4,<2.0",
+    # Phase 3 (Survey Intelligence). A BERT-family sentiment classifier runs
+    # locally on CPU; no survey text is ever sent to a hosted model.
+    #
+    # torch must be the **CPU build**. The default PyPI wheel drags in the full
+    # CUDA stack — ~3.5 GB of nvidia-*/triton packages that cannot run on a
+    # CPU-only container. Install it from the CPU index:
+    #   pip install --index-url https://download.pytorch.org/whl/cpu torch
+    # See backend/Dockerfile, which does exactly that.
+    "torch>=2.9,<3.0",
+    # Pinned below 5.0: the 5.x line reworks the pipeline API this adapter uses.
+    "transformers>=4.57,<5.0",
 ]
 
 [project.optional-dependencies]

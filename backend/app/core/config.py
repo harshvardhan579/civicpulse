@@ -28,6 +28,23 @@ class LLMProvider(StrEnum):
     OPENAI = "openai"
 
 
+class SurveyAnalyzerProvider(StrEnum):
+    """Which sentiment analyzer backs Survey Intelligence.
+
+    ``DISABLED`` is the default: a fresh clone must not silently download a
+    ~500 MB transformer on first use. ``FAKE`` is deterministic and offline;
+    ``HUGGINGFACE`` runs a real BERT-family model locally on CPU.
+
+    No survey text ever reaches a hosted model under any of these — the OpenAI
+    provider is for message generation only and is never used for survey
+    analysis.
+    """
+
+    DISABLED = "disabled"
+    FAKE = "fake"
+    HUGGINGFACE = "huggingface"
+
+
 class Settings(BaseSettings):
     """Typed application settings loaded from the environment."""
 
@@ -104,6 +121,29 @@ class Settings(BaseSettings):
     llm_run_stale_minutes: int = Field(
         default=5, validation_alias="LLM_RUN_STALE_MINUTES", ge=1, le=1440
     )
+
+    # --- Survey Intelligence (Phase 3) -----------------------------------
+    survey_analyzer_provider: SurveyAnalyzerProvider = Field(
+        default=SurveyAnalyzerProvider.DISABLED,
+        validation_alias="SURVEY_ANALYZER_PROVIDER",
+        description="disabled (default) | fake (deterministic) | huggingface (local BERT-family).",
+    )
+    survey_analyzer_model: str = Field(
+        default="cardiffnlp/twitter-roberta-base-sentiment-latest",
+        validation_alias="SURVEY_ANALYZER_MODEL",
+        description="Hugging Face model id. Downloaded and run locally; never a hosted API.",
+    )
+    survey_analyzer_max_length: int = Field(
+        default=256, validation_alias="SURVEY_ANALYZER_MAX_LENGTH", ge=32, le=512
+    )
+    survey_analyzer_batch_size: int = Field(
+        default=16, validation_alias="SURVEY_ANALYZER_BATCH_SIZE", ge=1, le=64
+    )
+
+    @property
+    def survey_analyzer_configured(self) -> bool:
+        """True when the selected analyzer can actually classify."""
+        return self.survey_analyzer_provider is not SurveyAnalyzerProvider.DISABLED
 
     @property
     def is_local(self) -> bool:

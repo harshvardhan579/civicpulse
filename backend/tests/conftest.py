@@ -175,3 +175,31 @@ def app(db_session: Session) -> FastAPI:
 def client(app: FastAPI) -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def fake_analyzer_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Select the deterministic survey analyzer for one test.
+
+    Sets the real environment variable and clears the settings cache rather
+    than patching a mock over ``get_analyzer``, so the code path under test is
+    production's. No test ever selects ``huggingface``: nothing in this suite
+    may download a model or touch the network.
+    """
+    monkeypatch.setenv("SURVEY_ANALYZER_PROVIDER", "fake")
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.fixture
+def disabled_analyzer_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Leave survey analysis switched off, the default a fresh clone gets."""
+    monkeypatch.setenv("SURVEY_ANALYZER_PROVIDER", "disabled")
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        get_settings.cache_clear()

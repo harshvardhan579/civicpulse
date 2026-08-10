@@ -515,3 +515,140 @@ state. The server decides the outcome — an edit resets the review to
 Every chip renders its meaning as words. Tone is supplementary throughout, so
 the interface stays readable without colour perception, which also keeps the
 critique panel usable when seven ratings appear at once.
+
+## Phase 3A — Survey Intelligence backend
+
+### 32. Three analyzer providers, none of them hosted
+
+`disabled` / `fake` / `huggingface`. There is deliberately no OpenAI option and
+no room to add one by configuration: survey responses are the most
+person-adjacent text in the product, and the way to guarantee they are never
+sent to a third party is to have no code path that could send them. A test
+asserts the enum's exact membership and that nothing under `app/survey` imports
+`langchain` or `openai`, so the guarantee is structural rather than a
+convention someone remembers.
+
+`disabled` is the default. A fresh clone downloads nothing and analyses
+nothing until asked.
+
+### 33. RoBERTa, run locally, loaded lazily
+
+`cardiffnlp/twitter-roberta-base-sentiment-latest` — a BERT-family
+architecture, three classes, small enough to run on CPU in the existing
+container. Loading happens on the first `classify` call, never at import or
+startup: the weights are ~500 MB and download on first use, and making `/ready`
+depend on a model download would mean a cold container reports unhealthy for
+reasons that have nothing to do with the API.
+
+The model's confidence is stored because it is real output, and documented as
+what it is — the model's own probability for the class it picked, not a measure
+of correctness. It was not trained on civic surveys and is not fine-tuned.
+
+### 34. `torch` comes from the CPU wheel index
+
+The default PyPI `torch` wheel pulls the entire CUDA stack: roughly 3.5 GB of
+`nvidia-*` and `triton` packages, none of which can execute in a CPU-only
+container on aarch64. Installing from `https://download.pytorch.org/whl/cpu`
+first, before the editable install, took the addition from ~4.9 GB to ~1.2 GB.
+The ordering matters — the resolver needs a satisfying build in hand before
+`pip install -e .` asks for one.
+
+### 35. The fake analyzer is honest about being fake
+
+Keyword cues, then a SHA-256 digest of the text for anything uncued. SHA-256
+rather than Python's `hash()`, which is salted per process and would hand a
+demo different sentiment on every restart. It reports `model_name` as
+`civicpulse-deterministic-v1`, `/survey/config` reports
+`is_deterministic_demo: true`, and the config endpoint returns an empty `model`
+unless a real model is selected — naming a transformer that is not going to run
+would be the most casually dishonest thing in the codebase.
+
+### 36. Import and analysis are separate calls
+
+A classifier failure must not cost a validated upload, and a failed dataset
+must be re-analysable without re-uploading. So import validates and persists
+`pending`, and `/analyze` is its own request with its own lifecycle.
+
+The lifecycle is `pending → running → succeeded | failed`, with a CHECK
+constraint that makes `succeeded` impossible without analyzer provenance and a
+finish time. The database cannot hold a result claiming success without
+recording what produced it.
+
+### 37. The row lock guards the check-and-set, not the inference
+
+`_begin_analysis` takes `SELECT … FOR UPDATE`, checks eligibility, writes
+`running`, and commits — deliberately, so the state becomes visible to other
+requests and the lock is released before the slow part. Classification then
+runs with **no transaction open**; `app.survey` never receives a session, so
+that cannot regress. A second short transaction writes every label and the
+terminal state together.
+
+A second `/analyze` gets `409`, with different wording for `running` than for
+`succeeded`: one resolves itself, the other needs a fresh import. A succeeded
+dataset is never silently re-analysed, because its labels are what a reviewer
+has been correcting.
+
+The lock is tested by holding a conflicting row lock with raw SQL and setting
+`lock_timeout` on the contender. That test fails if `with_for_update()` is
+removed — a plain `SELECT` reads straight past another transaction's row lock —
+and a companion test proves a plain read does *not* block, so the timeout can't
+be mistaken for evidence of something else.
+
+### 38. A failed analysis clears every model label
+
+Not "keeps what it got". A partially classified dataset would produce
+aggregates that look complete and are wrong. Failure writes a sanitized
+`error_code` and `error_message` and nulls every `model_sentiment`, so the only
+two readings of a dataset are "not analysed" and "fully analysed".
+
+### 39. Corrections sit beside model labels, never over them
+
+`human_sentiment` is a separate column; `model_sentiment` and
+`model_confidence` are immutable after analysis. That yields two aggregates
+that are both real — `model_distribution` (what the classifier said) and
+`effective_distribution` (what a reviewer would stand behind) — and it means
+the correction rate is a measurable property of the pair rather than something
+lost on write. Clearing a correction restores the model's label as effective;
+correcting a row to the label it already has is a no-op and emits no event.
+
+### 40. Whitespace-only rows are rejected, not skipped
+
+A wholly empty line is trailing-newline noise and is ignored. A line containing
+spaces is a row whose response is blank, and it fails the import. The
+distinction matters because silently dropping a row changes every downstream
+count without telling anyone — and all-or-nothing import means a dataset's
+`response_count` always means what it says.
+
+Duplicate response text is allowed for the same reason: two synthetic
+respondents may legitimately answer identically, and deduplicating would
+distort the aggregates.
+
+### 41. Parser and analyzer errors describe structure, never content
+
+CSV errors name a header, a row number, or a limit — never the offending text.
+Analyzer failures log the upstream exception's class name only, because
+`transformers` loader and tokenizer errors routinely embed the input. Both are
+pinned by tests that plant a canary string and assert it appears in neither the
+log nor the response body. Activity descriptions carry counts and the dataset
+name, and nothing else.
+
+### 42. No respondent identity exists anywhere
+
+No respondent id, no pseudonymous hash, no IP, no session, no linking key of
+any kind — a pseudonym would still permit joining one person's answers across
+datasets. A response belongs to a dataset and to nobody. The privacy test
+enumerates both tables' columns by underscore-separated token (so
+`segment_label` and `source_filename` aren't flagged for containing "age" and
+"name") and fails on anything that reads as personal data.
+
+### 43. Migration 0006 was written by hand
+
+Autogenerate emitted `sentiment_label` twice, omitted the new enum types from
+the downgrade, and omitted the four new activity event values entirely. This is
+the third migration in the project where autogenerate's output could not be
+trusted as written. The hand-written revision adds enum values inside
+`autocommit_block()` with `ADD VALUE IF NOT EXISTS`, creates both new types
+with `checkfirst=True`, references them with `create_type=False`, and on
+downgrade drops the survey types, deletes only Phase 3 activity rows, and
+recreates the activity enums without the Phase 3 values — since PostgreSQL has
+no `DROP VALUE`.

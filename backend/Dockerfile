@@ -17,6 +17,11 @@ COPY pyproject.toml ./
 RUN mkdir -p app \
     && touch app/__init__.py \
     && pip install --upgrade pip \
+    # torch from the CPU index FIRST, so the resolver already has a satisfying
+    # build when the editable install below asks for it. The default PyPI wheel
+    # pulls the entire CUDA stack — roughly 3.5 GB of nvidia-*/triton packages
+    # that cannot run on a CPU-only container and quadruple the image.
+    && pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.9,<3.0" \
     && pip install -e ".[dev]"
 
 COPY . .

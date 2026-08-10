@@ -17,11 +17,15 @@ from app.models.enums import (
     MessageChannel,
     MessageObjective,
     MessageRunStatus,
+    SentimentLabel,
+    SurveyDatasetStatus,
     VariantReviewStatus,
     VariantWorkflowStatus,
 )
 from app.models.message_run import MessageRun
 from app.models.message_variant import MessageVariant
+from app.models.survey_dataset import SurveyDataset
+from app.models.survey_response import SurveyResponse
 
 __all__ = [
     "ActivityEvent",
@@ -36,6 +40,10 @@ __all__ = [
     "MessageRun",
     "MessageRunStatus",
     "MessageVariant",
+    "SentimentLabel",
+    "SurveyDataset",
+    "SurveyDatasetStatus",
+    "SurveyResponse",
     "VariantReviewStatus",
     "VariantWorkflowStatus",
 ]

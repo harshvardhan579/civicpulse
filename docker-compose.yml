@@ -64,12 +64,24 @@ services:
       LLM_MAX_SEGMENTS_PER_RUN: ${LLM_MAX_SEGMENTS_PER_RUN:-3}
       LLM_MAX_VARIANTS_PER_SEGMENT: ${LLM_MAX_VARIANTS_PER_SEGMENT:-2}
       LLM_RUN_STALE_MINUTES: ${LLM_RUN_STALE_MINUTES:-5}
+      # Survey Intelligence. Defaults to `disabled` so a clone never downloads
+      # a ~500 MB model implicitly. The analyzer needs no credential of any
+      # kind — it is a local model or a deterministic stand-in.
+      SURVEY_ANALYZER_PROVIDER: ${SURVEY_ANALYZER_PROVIDER:-disabled}
+      SURVEY_ANALYZER_MODEL: ${SURVEY_ANALYZER_MODEL:-cardiffnlp/twitter-roberta-base-sentiment-latest}
+      SURVEY_ANALYZER_MAX_LENGTH: ${SURVEY_ANALYZER_MAX_LENGTH:-256}
+      SURVEY_ANALYZER_BATCH_SIZE: ${SURVEY_ANALYZER_BATCH_SIZE:-16}
+      # Persist the model cache so a rebuild does not re-download the weights.
+      HF_HOME: /app/.hf-cache
     ports:
       - "${BACKEND_HOST_PORT:-8000}:8000"
     volumes:
       # Source mount enables --reload. Dependencies live in site-packages
       # outside /app, so they are unaffected by this mount.
       - ./backend:/app
+      # Named volume for the Hugging Face model cache, so the ~500 MB download
+      # survives a container recreate. Not a new service — just a volume.
+      - hf_cache:/app/.hf-cache
     depends_on:
       postgres:
         condition: service_healthy
@@ -100,3 +112,8 @@ services:
 volumes:
   postgres_data:
     name: civicpulse_postgres_data
+  # Hugging Face model cache. A volume, not a service — the analyzer runs
+  # in-process inside the backend container; the Compose stack is still
+  # exactly three services.
+  hf_cache:
+    name: civicpulse_hf_cache

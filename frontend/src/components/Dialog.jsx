@@ -31,7 +31,19 @@ export default function Dialog({
   widthClassName = 'max-w-lg',
 }) {
   const dialogRef = useRef(null)
+  const bodyRef = useRef(null)
   const triggerRef = useRef(null)
+
+  // `onClose` is read from a ref, synced after each render, rather than being
+  // an effect dependency. Every caller passes a fresh arrow function on every
+  // render, so depending on it made the effect below tear down and set up
+  // again after *each keystroke* in a dialog's own form — which re-ran the
+  // initial-focus line and threw focus out of the field being typed into.
+  // Same pattern, and the same reason, as `useApiResource`'s fetcher ref.
+  const onCloseRef = useRef(onClose)
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
 
   useEffect(() => {
     if (!open) return undefined
@@ -39,13 +51,19 @@ export default function Dialog({
     triggerRef.current = document.activeElement
 
     const dialogNode = dialogRef.current
-    const focusable = dialogNode?.querySelectorAll(FOCUSABLE_SELECTOR)
-    focusable?.[0]?.focus()
+    // Prefer the first control in the dialog *body*. The header's close button
+    // precedes the body in DOM order, so taking the first focusable in the
+    // whole dialog would open every form with focus on "Close" — where a
+    // space bar dismisses the dialog instead of typing a space.
+    const initial =
+      bodyRef.current?.querySelector(FOCUSABLE_SELECTOR) ??
+      dialogNode?.querySelector(FOCUSABLE_SELECTOR)
+    initial?.focus()
 
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
         event.stopPropagation()
-        onClose()
+        onCloseRef.current()
         return
       }
       if (event.key !== 'Tab' || !dialogNode) return
@@ -71,7 +89,7 @@ export default function Dialog({
       // node, which is fine — most callers navigate away on close anyway.
       if (triggerRef.current instanceof HTMLElement) triggerRef.current.focus()
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 
@@ -113,7 +131,9 @@ export default function Dialog({
           </button>
         </div>
 
-        <div className="mt-4">{children}</div>
+        <div ref={bodyRef} className="mt-4">
+          {children}
+        </div>
       </div>
     </div>,
     document.body,

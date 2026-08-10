@@ -115,8 +115,24 @@ test('import, analyze, review, correct, and persist a survey dataset', async ({
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText('1 to 200 non-empty responses, up to 2000 characters each.')).toBeVisible()
-  await dialog.getByLabel(/Dataset name/).fill(DATASET_NAME)
+
+  // The dialog opens with focus in the first field, not on the close button —
+  // where a space bar would dismiss it instead of typing a space.
+  const nameField = dialog.getByLabel(/Dataset name/)
+  await expect(nameField).toBeFocused()
+
+  // Typed character by character, not filled. `fill()` sets the value in one
+  // assignment and would not have caught the focus bug this guards: every
+  // keystroke re-rendered the dialog, and the re-run initial-focus effect
+  // threw focus onto the close button after the first character.
+  await nameField.pressSequentially(DATASET_NAME, { delay: 5 })
+  await expect(nameField).toHaveValue(DATASET_NAME)
+  await expect(nameField).toBeFocused()
+
   await dialog.getByLabel(/CSV file/).setInputFiles(CSV_PATH)
+  // Choosing a file must not disturb the name already typed.
+  await expect(nameField).toHaveValue(DATASET_NAME)
+
   await dialog.getByRole('button', { name: 'Import responses' }).click()
 
   // 4. The dataset is pending, with the imported count stated.

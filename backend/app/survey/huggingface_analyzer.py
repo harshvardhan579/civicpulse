@@ -105,18 +105,26 @@ class HuggingFaceSentimentAnalyzer:
             raise AnalyzerOutputError(AnalyzerOutputError.safe_message)
 
         best: dict[str, Any] | None = None
+        best_score = float("-inf")
         for entry in scores:
             if not isinstance(entry, dict) or "label" not in entry or "score" not in entry:
                 raise AnalyzerOutputError(AnalyzerOutputError.safe_message)
-            if best is None or float(entry["score"]) > float(best["score"]):
-                best = entry
+            # A non-numeric score is malformed output, not a Python bug. Left
+            # uncoerced it would raise ValueError/TypeError, which is *not* an
+            # AnalyzerError and would escape the service's failure handling.
+            try:
+                score = float(entry["score"])
+            except (TypeError, ValueError):
+                raise AnalyzerOutputError(AnalyzerOutputError.safe_message) from None
+            if best is None or score > best_score:
+                best, best_score = entry, score
 
         assert best is not None  # noqa: S101 - guarded by the emptiness check above
         label = _LABEL_MAP.get(str(best["label"]).strip().lower())
         if label is None:
             raise AnalyzerOutputError(AnalyzerOutputError.safe_message)
 
-        confidence = float(best["score"])
+        confidence = best_score
         # Clamp float noise rather than fail: a score of 1.0000000002 is not a
         # contract violation, it is arithmetic.
         confidence = min(1.0, max(0.0, confidence))

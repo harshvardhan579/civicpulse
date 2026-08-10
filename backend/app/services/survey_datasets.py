@@ -34,7 +34,14 @@ from app.models.survey_dataset import SurveyDataset
 from app.models.survey_response import SurveyResponse
 from app.schemas.survey import SentimentBreakdown
 from app.services.activity import record_event
-from app.survey.analyzer import ANALYSIS_VERSION, AnalyzerError, SentimentAnalyzer
+from app.survey.analyzer import (
+    ANALYSIS_VERSION,
+    AnalyzerError,
+    AnalyzerInferenceError,
+    AnalyzerOutputError,
+    SentimentAnalyzer,
+    SentimentPrediction,
+)
 from app.survey.csv_import import CsvImportError, parse_survey_csv, sanitize_filename
 
 logger = logging.getLogger(__name__)
@@ -164,6 +171,29 @@ def _fail_analysis(db: Session, dataset: SurveyDataset, error: AnalyzerError) ->
     return dataset
 
 
+def _validate_predictions(predictions: object, *, expected: int) -> None:
+    """Reject anything that could not be written as a complete result.
+
+    Checked here rather than trusted from the Protocol, because the cost of a
+    wrong answer is asymmetric: a mislabelled or partially labelled dataset
+    reads as a finished analysis. Every rejection is an ``AnalyzerError``, so
+    the caller's failure path handles it and the dataset stays retryable.
+    """
+    if not isinstance(predictions, list) or len(predictions) != expected:
+        raise AnalyzerOutputError(AnalyzerOutputError.safe_message)
+    for prediction in predictions:
+        if not isinstance(prediction, SentimentPrediction):
+            raise AnalyzerOutputError(AnalyzerOutputError.safe_message)
+        if not isinstance(prediction.label, SentimentLabel):
+            raise AnalyzerOutputError(AnalyzerOutputError.safe_message)
+        if not isinstance(prediction.confidence, (int, float)) or isinstance(
+            prediction.confidence, bool
+        ):
+            raise AnalyzerOutputError(AnalyzerOutputError.safe_message)
+        if not 0.0 <= float(prediction.confidence) <= 1.0:
+            raise AnalyzerOutputError(AnalyzerOutputError.safe_message)
+
+
 def analyze_dataset(
     db: Session,
     dataset_id: uuid.UUID,
@@ -190,10 +220,7 @@ def analyze_dataset(
     # --- no transaction open across this call -------------------------------
     try:
         predictions = analyzer.classify(texts)
-        if len(predictions) != len(texts):
-            from app.survey.analyzer import AnalyzerOutputError
-
-            raise AnalyzerOutputError(AnalyzerOutputError.safe_message)
+        _validate_predictions(predictions, expected=len(texts))
     except AnalyzerError as error:
         logger.warning(
             "Survey analysis failed (error_code=%s, dataset=%s, responses=%d)",
@@ -202,13 +229,49 @@ def analyze_dataset(
             len(texts),
         )
         return _fail_analysis(db, db.get(SurveyDataset, dataset.id), error)
+    except Exception as exc:  # noqa: BLE001 - deliberately total; see below
+        # An analyzer that raises something other than an AnalyzerError must
+        # not strand the dataset. Without this, the exception escapes, the row
+        # keeps `running`, and every later /analyze answers 409 — the dataset
+        # becomes permanently unanalysable with no API path back. Reaching a
+        # terminal, retryable state matters more than the exception's identity.
+        #
+        # The class name only: an unexpected exception from a tokenizer or a
+        # model adapter routinely embeds the input that caused it.
+        logger.error(
+            "Survey analysis raised an unexpected error "
+            "(error_code=%s, upstream=%s, dataset=%s, responses=%d)",
+            AnalyzerInferenceError.error_code,
+            type(exc).__name__,
+            dataset.id,
+            len(texts),
+        )
+        return _fail_analysis(
+            db,
+            db.get(SurveyDataset, dataset.id),
+            AnalyzerInferenceError(AnalyzerInferenceError.safe_message),
+        )
 
     # --- transaction 2: all labels and the terminal state, together ---------
     dataset = db.get(SurveyDataset, dataset_id)
     by_id = dict(zip(row_ids, predictions, strict=True))
-    for row in db.scalars(
+    rows_to_label = db.scalars(
         select(SurveyResponse).where(SurveyResponse.dataset_id == dataset.id)
-    ).all():
+    ).all()
+    if {row.id for row in rows_to_label} != set(by_id):
+        # The row set moved between reading the texts and writing the labels.
+        # Unreachable through the API today — responses are only created at
+        # import and only removed by cascade — but writing `succeeded` here
+        # could mean a row without a label, so it fails instead of guessing.
+        error = AnalyzerOutputError(AnalyzerOutputError.safe_message)
+        logger.error(
+            "Survey response set changed during analysis (error_code=%s, dataset=%s)",
+            error.error_code,
+            dataset.id,
+        )
+        return _fail_analysis(db, dataset, error)
+
+    for row in rows_to_label:
         prediction = by_id[row.id]
         row.model_sentiment = prediction.label
         row.model_confidence = prediction.confidence

@@ -254,6 +254,42 @@ class TestHuggingFaceAdapter:
         with pytest.raises(AnalyzerOutputError):
             analyzer.classify(["x"])
 
+    @pytest.mark.parametrize("score", ["high", None, {}, [0.9]])
+    def test_a_non_numeric_score_is_an_analyzer_error_not_a_valueerror(
+        self, monkeypatch: pytest.MonkeyPatch, score
+    ) -> None:
+        """Left uncoerced, `float("high")` raises ValueError — which is not an
+        AnalyzerError, so it would escape the service's failure handling and
+        strand the dataset in `running`."""
+        from app.survey.huggingface_analyzer import HuggingFaceSentimentAnalyzer
+
+        install_stub(monkeypatch, StubPipeline([{"label": "positive", "score": score}]))
+        analyzer = HuggingFaceSentimentAnalyzer(hf_settings())
+        with pytest.raises(AnalyzerOutputError):
+            analyzer.classify(["x"])
+
+    def test_the_highest_score_still_wins_when_scores_are_numeric_strings(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Coercion must not become string comparison: "0.9" > "0.11" is true
+        lexically and numerically, but "0.9" > "0.11" reversed would not be."""
+        from app.survey.huggingface_analyzer import HuggingFaceSentimentAnalyzer
+
+        install_stub(
+            monkeypatch,
+            StubPipeline(
+                [
+                    {"label": "negative", "score": "0.11"},
+                    {"label": "positive", "score": "0.9"},
+                    {"label": "neutral", "score": "0.2"},
+                ]
+            ),
+        )
+        analyzer = HuggingFaceSentimentAnalyzer(hf_settings())
+        prediction = analyzer.classify(["x"])[0]
+        assert prediction.label is SentimentLabel.POSITIVE
+        assert prediction.confidence == pytest.approx(0.9)
+
     def test_a_score_slightly_over_one_is_clamped_not_rejected(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

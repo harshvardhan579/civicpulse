@@ -26,7 +26,7 @@ from app.models.survey_response import SurveyResponse
 from app.survey.analyzer import SentimentPrediction
 from app.survey.fake_analyzer import FakeSentimentAnalyzer
 from tests.factories import survey_csv
-from tests.test_survey_api import install_analyzer, make_campaign, upload  # noqa: F401
+from tests.test_survey_api import make_campaign, upload
 
 pytestmark = pytest.mark.usefixtures("fake_analyzer_env")
 
@@ -150,7 +150,7 @@ class TestMalformedOutputFailsSafely:
         client: TestClient,
         install_analyzer,
         analyzer_class,
-        label,  # noqa: F811
+        label,
     ) -> None:
         install_analyzer(analyzer_class())
         dataset = import_dataset(client, f"Fictional Invariant Probe: {label}")
@@ -168,7 +168,7 @@ class TestMalformedOutputFailsSafely:
         client: TestClient,
         install_analyzer,
         analyzer_class,
-        label,  # noqa: F811
+        label,
     ) -> None:
         """A failed dataset must not be stranded: the next /analyze must run,
         not answer 409."""
@@ -188,7 +188,7 @@ class TestUnexpectedExceptionsAreContained:
     def test_a_non_analyzer_error_does_not_strand_the_dataset(
         self,
         client: TestClient,
-        install_analyzer,  # noqa: F811
+        install_analyzer,
     ) -> None:
         """The defect this test exists for: before the fix the exception
         escaped, the row kept `running`, and every later /analyze answered
@@ -205,7 +205,7 @@ class TestUnexpectedExceptionsAreContained:
     def test_and_the_dataset_can_then_be_analysed(
         self,
         client: TestClient,
-        install_analyzer,  # noqa: F811
+        install_analyzer,
     ) -> None:
         install_analyzer(RogueExceptionAnalyzer())
         dataset = import_dataset(client, "Fictional Invariant Rogue Recovery Probe")

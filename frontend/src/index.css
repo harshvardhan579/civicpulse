@@ -30,6 +30,18 @@
   --color-caution: #9a4b1f;
   --color-caution-soft: #fbeee4;
 
+  /* Sentiment. A separate scale from positive/caution because these three
+     must be distinguishable from each other, and because "negative sentiment"
+     is a finding, not an application warning. Each meets 4.5:1 on --color-surface,
+     and every use is paired with a label and an icon — colour is never the
+     only carrier of meaning. */
+  --color-sentiment-positive: #1a6f52;
+  --color-sentiment-positive-soft: #e7f2ed;
+  --color-sentiment-neutral: #8a6206;
+  --color-sentiment-neutral-soft: #fbf2dd;
+  --color-sentiment-negative: #a8332c;
+  --color-sentiment-negative-soft: #fbeae8;
+
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
     'Helvetica Neue', Arial, sans-serif;
 }

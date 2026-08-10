@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, Pencil, Plus, Sparkles, Trash2, Users } from 'lucide-react'
+import { ArrowLeft, ClipboardList, Pencil, Plus, Sparkles, Trash2, Users } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -123,6 +123,13 @@ export default function CampaignDetail() {
             >
               <Sparkles size={14} aria-hidden="true" />
               Open Message Studio
+            </Link>
+            <Link
+              to={`/surveys?campaign=${campaign.id}`}
+              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+            >
+              <ClipboardList size={14} aria-hidden="true" />
+              Survey Intelligence
             </Link>
             <Link
               to={`/campaigns/${campaign.id}/edit`}

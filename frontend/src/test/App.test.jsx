@@ -85,7 +85,7 @@ describe('CivicPulse application shell', () => {
       'Campaigns',
       'Activity',
       'Messages',
-      'Survey Data',
+      'Surveys',
       'Insights',
     ]) {
       expect(within(nav).getByText(label)).toBeInTheDocument()

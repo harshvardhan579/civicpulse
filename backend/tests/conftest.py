@@ -203,3 +203,26 @@ def disabled_analyzer_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         yield
     finally:
         get_settings.cache_clear()
+
+
+@pytest.fixture
+def install_analyzer(monkeypatch: pytest.MonkeyPatch):
+    """Install a pre-configured analyzer for one test.
+
+    Shared by every survey test module, so it lives here rather than being
+    imported across test files — importing a fixture from another module
+    shadows it at the point of use and is a lint error waiting to happen.
+
+    Failure injection lives in the fake analyzer's constructor and is reachable
+    only from a fixture like this — never from a request field or an
+    environment variable.
+    """
+
+    def _install(analyzer=None, **kwargs):
+        from app.survey.fake_analyzer import FakeSentimentAnalyzer
+
+        resolved = analyzer if analyzer is not None else FakeSentimentAnalyzer(**kwargs)
+        monkeypatch.setattr("app.survey.factory.get_analyzer", lambda settings=None: resolved)
+        return resolved
+
+    return _install

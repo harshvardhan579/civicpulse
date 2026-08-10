@@ -13,7 +13,7 @@ feeding what it learns back into the next round of message generation.
 > and demonstration. No real voter data is used, and the project does not
 > support individually targeted political persuasion.
 
-## Status: Phase 3A complete — Survey Intelligence backend
+## Status: Phase 3B complete — Survey Intelligence workspace
 
 Phase 1 delivered the persistent campaign workspace: campaign briefs, the
 synthetic audience segments they account for, and an activity log, backed by
@@ -39,7 +39,13 @@ is not involved. A deterministic fake analyzer keeps the feature demoable and
 testable with no model download. See
 [docs/SURVEY_INTELLIGENCE.md](docs/SURVEY_INTELLIGENCE.md).
 
-**The Survey UI is the next slice.** Phase 3A is API-only.
+**Phase 3B adds the Survey Intelligence workspace**: a campaign-scoped surface
+at `/surveys`, CSV import, explicit analysis, a sentiment dashboard, and a
+review experience where a human correction is stored **beside** the model's
+label and visibly never over it — the model and effective distributions are
+shown side by side.
+
+![Survey Intelligence dataset](docs/screenshots/survey-dataset-dashboard-1440x900.png)
 
 ![Message run trace](docs/screenshots/message-run-trace-1440x900.png)
 
@@ -79,10 +85,16 @@ testable with no model download. See
   `/api/v1/survey`, `/api/v1/survey-datasets`, and
   `/api/v1/campaigns/{id}/survey-datasets`. No respondent identity is stored
   anywhere. See [docs/SURVEY_INTELLIGENCE.md](docs/SURVEY_INTELLIGENCE.md).
+- **Survey Intelligence workspace** (Phase 3B): `/surveys` with a campaign
+  selector and truthful analyzer badge, `/surveys/datasets/:datasetId` with
+  provenance, a sentiment distribution with exact counts and an accessible text
+  equivalent, model-versus-effective comparison, response review with
+  correction and clearing, and a "Survey Intelligence" entry on campaign
+  detail. Every number is computed by the backend from stored rows.
 - Documentation of the domain model (see [docs/DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md))
   and a guided demo script (see [docs/DEMO.md](docs/DEMO.md)).
 
-**What does not exist yet** — a Survey UI, themes/topic modelling, embeddings/clustering, RAG, charts,
+**What does not exist yet** — themes/topic modelling, embeddings/clustering, RAG, trend charts,
 authentication, and any cloud/CI/queue infrastructure. Those arrive in later
 phases; see [Scope and safety](CLAUDE.md#scope-and-safety) for the full
 boundary.

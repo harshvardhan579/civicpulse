@@ -29,14 +29,15 @@ describe('MobileNav', () => {
       'Campaigns',
       'Activity',
       'Messages',
-      'Survey Data',
+      'Surveys',
       'Insights',
     ]) {
       expect(within(nav).getByText(label)).toBeInTheDocument()
     }
-    // Two, not three: Messages became a real route in Phase 2B, leaving only
-    // Survey Data and Insights as planned placeholders.
-    expect(within(nav).getAllByText('Later')).toHaveLength(2)
+    // One, not two: Surveys became a real route in Phase 3B, leaving only
+    // Insights as a planned placeholder.
+    expect(within(nav).getAllByText('Later')).toHaveLength(1)
+    expect(within(nav).getByRole('link', { name: 'Surveys' })).toHaveAttribute('href', '/surveys')
   })
 
   it('closes the drawer after choosing a route', () => {

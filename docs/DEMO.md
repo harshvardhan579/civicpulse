@@ -265,3 +265,146 @@ demonstrate broad validation, absence of hallucination, complete fact checking,
 strict OpenAI JSON Schema mode, streaming, or any real campaign use — and the
 deterministic claim check remains a digit-based comparison against the stored
 brief, nothing more.
+
+---
+
+## Survey Intelligence walkthrough (Phase 3B)
+
+Product-story item 5, after message generation and human review. The UI is at
+`/surveys`, and every campaign detail page links into its own datasets.
+
+### Setup
+
+```bash
+# Deterministic demo analyzer — no model download, no network, no cost.
+SURVEY_ANALYZER_PROVIDER=fake docker compose up -d backend
+```
+
+The workspace works with the analyzer switched off too: importing still
+succeeds and existing results stay readable, with analysis disabled and an
+explanation of why. Worth showing for ten seconds — it is the honest state a
+fresh clone starts in.
+
+A ready-made synthetic CSV lives at
+[frontend/e2e/fixtures/synthetic-survey-responses.csv](../frontend/e2e/fixtures/synthetic-survey-responses.csv):
+six invented civic comments, two of each sentiment.
+
+### 1. Open the workspace
+
+Sidebar → **Surveys**. The badge in the corner names the analyzer the *next*
+run would use — "Deterministic demo analyzer", never "BERT".
+
+![Survey Intelligence workspace](screenshots/survey-workspace-1440x900.png)
+
+Pick the fictional Safe Routes campaign. Datasets are campaign-scoped, so the
+selection is carried in the URL and survives a reload.
+
+### 2. Import a CSV
+
+**Import CSV** opens a dialog that states every constraint up front: the
+required `response` column, the optional `segment` column, the 1–200 response
+range, the 2000-character limit, the 1 MB cap, and that import is
+all-or-nothing.
+
+![CSV import](screenshots/survey-import-1440x900.png)
+
+Two sentences worth reading aloud: responses are stored *against the dataset
+and against nobody*, and **importing does not start analysis**.
+
+### 3. Analyse, explicitly
+
+The new dataset appears as **Pending** with an **Analyze responses** button.
+Nothing runs until it is pressed — no automatic analysis, and no automatic
+retry if it fails.
+
+Statuses are text and icon, never colour alone: Pending, Analyzing, Complete,
+Failed. A running dataset offers no second run (the API answers `409`); a
+completed one offers no re-run at all, because that would discard the labels a
+reviewer has been correcting.
+
+### 4. Read the results
+
+![Dataset dashboard](screenshots/survey-dataset-dashboard-1440x900.png)
+
+Everything on this page is computed by the backend from stored rows — counts,
+percentages, and the mean confidence. Nothing is derived in the browser.
+
+Note what the analyzer panel says: for the dataset above it reports **Local
+transformer · RoBERTa · cardiffnlp/twitter-roberta-base-sentiment-latest**,
+because that is what actually produced it during the Phase 3A validation, even
+though the runtime is now the deterministic analyzer. A dataset's stored
+provenance is authoritative; switching the analyzer does not retitle history.
+
+The mean confidence is labelled *the model's own probability, not a measure of
+correctness*. That distinction is the point of the next step.
+
+### 5. Model versus effective — the idea worth demoing
+
+![Model versus effective](screenshots/survey-model-vs-effective-1440x900.png)
+
+Two distributions, side by side:
+
+- **Model result** — what the classifier said. Never modified by a correction.
+- **Effective result** — the model result as corrected by a reviewer.
+
+With no corrections they are identical and the page says so. Correct one
+response and they diverge, with a sentence explaining exactly why.
+
+### 6. Correct a response
+
+Every response shows its model label, that label's confidence, and the
+effective result. Correcting one **adds** a reviewer's judgement beside the
+model's answer; it never replaces it.
+
+![Response review](screenshots/survey-response-review-1440x900.png)
+
+Say the line on the card out loud: *Original model result preserved. The
+correction changes the effective result only.* The model's `neutral` and its
+91.6% are still there, still stored, and the correction does not train or alter
+anything.
+
+Clear the correction and the effective distribution returns to the model
+distribution exactly.
+
+### 7. Filter, and prove persistence
+
+The filter is on **effective** sentiment — a human correction wins — and the UI
+says so rather than leaving it ambiguous. Reload the page: the correction is
+still there, because it was never client state.
+
+### 8. Mobile
+
+At 390 × 844 the response review becomes stacked cards rather than a scrolling
+table, and the analytics remain meaningful rather than collapsing to a header.
+
+![Mobile analytics](screenshots/survey-dataset-mobile-390x844.png)
+![Mobile response card](screenshots/survey-response-mobile-390x844.png)
+
+### What to say about the engineering
+
+- Import and analysis are **separate endpoints**, so a classifier failure never
+  costs a validated upload and a failed dataset can be re-analysed without
+  re-uploading.
+- The analysis transaction takes a row lock for the check-and-set, commits
+  `running`, then classifies **with no transaction open**, then writes every
+  label and the terminal state together. A failure clears every model label
+  rather than leaving a half-classified dataset that reads as finished.
+- Corrections are a separate column. `model_sentiment` and `model_confidence`
+  are immutable after analysis, which is what makes two honest distributions
+  possible.
+- No respondent identity is stored anywhere — no id, no hash, not even a
+  pseudonymous key, because that would still permit linking answers across
+  datasets.
+- Survey analysis **cannot reach a hosted model**. The analyzer enum has three
+  values and none is OpenAI, and a test asserts no module under `app/survey`
+  imports `langchain` or `openai`.
+
+### What this is not
+
+Not a survey platform, and not evidence about public opinion — six or two
+hundred synthetic sentences demonstrate a pipeline, nothing more. No topics, no
+themes, no summaries, no trends over time, no demographic findings, no accuracy
+score, and no claim that the model understands intent or was trained on
+CivicPulse data. The classifier is a stock public model applied off the shelf,
+and its errors are the errors of a stock public model — which is exactly why
+human correction is part of the product rather than an afterthought.

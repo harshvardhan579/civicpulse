@@ -44,23 +44,6 @@ def import_and_analyze(client: TestClient, title: str, raw: bytes | None = None)
     return {"campaign": campaign, "dataset": analyzed.json(), "status": analyzed.status_code}
 
 
-@pytest.fixture
-def install_analyzer(monkeypatch: pytest.MonkeyPatch):
-    """Install a pre-configured fake analyzer for one test.
-
-    Failure injection lives in the fake's constructor and is reachable only
-    from a fixture like this — never from a request field or an environment
-    variable.
-    """
-
-    def _install(analyzer=None, **kwargs) -> FakeSentimentAnalyzer:
-        resolved = analyzer if analyzer is not None else FakeSentimentAnalyzer(**kwargs)
-        monkeypatch.setattr("app.survey.factory.get_analyzer", lambda settings=None: resolved)
-        return resolved
-
-    return _install
-
-
 class TestConfig:
     def test_reports_the_fake_analyzer_as_a_deterministic_demo(self, client: TestClient) -> None:
         body = client.get("/api/v1/survey/config").json()

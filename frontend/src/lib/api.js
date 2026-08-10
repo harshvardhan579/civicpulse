@@ -154,4 +154,64 @@ export const api = {
   retryMessageRun: (runId) => request(`/api/v1/message-runs/${runId}/retry`, { method: 'POST' }),
   reviewMessageVariant: (runId, variantId, body) =>
     request(`/api/v1/message-runs/${runId}/variants/${variantId}`, { method: 'PATCH', body }),
+
+  // --- Survey Intelligence ---------------------------------------------------
+  getSurveyConfig: (options) => get('/api/v1/survey/config', null, options),
+  listSurveyDatasets: (campaignId, { limit, offset, signal } = {}) =>
+    get(`/api/v1/campaigns/${campaignId}/survey-datasets`, { limit, offset }, { signal }),
+  /**
+   * Import a CSV as multipart/form-data.
+   *
+   * `request()` is bypassed deliberately: it JSON-encodes bodies and sets a
+   * JSON Content-Type, and a multipart upload needs the browser to set its own
+   * boundary. Error handling is kept identical so callers see one ApiError
+   * shape regardless of which path produced it.
+   */
+  importSurveyDataset: async (campaignId, { name, file }) => {
+    const form = new FormData()
+    form.append('name', name)
+    form.append('file', file)
+
+    let response
+    try {
+      response = await fetch(
+        `${API_BASE_URL}/api/v1/campaigns/${campaignId}/survey-datasets`,
+        { method: 'POST', body: form, headers: { Accept: 'application/json' } },
+      )
+    } catch (cause) {
+      if (cause?.name === 'AbortError') throw cause
+      throw new ApiError('The CivicPulse API could not be reached.', { cause })
+    }
+
+    const payload = await readJson(response)
+    if (!response.ok) {
+      const detail = payload?.detail
+      if (Array.isArray(detail)) {
+        throw new ApiError(describeFieldErrors(detail) || 'The submitted data is invalid.', {
+          status: response.status,
+          fieldErrors: detail,
+        })
+      }
+      throw new ApiError(
+        typeof detail === 'string' ? detail : `The API responded with status ${response.status}.`,
+        { status: response.status },
+      )
+    }
+    return payload
+  },
+  getSurveyDataset: (datasetId, options) =>
+    get(`/api/v1/survey-datasets/${datasetId}`, null, options),
+  listSurveyResponses: (datasetId, { sentiment, signal } = {}) =>
+    get(`/api/v1/survey-datasets/${datasetId}/responses`, { sentiment }, { signal }),
+  analyzeSurveyDataset: (datasetId) =>
+    request(`/api/v1/survey-datasets/${datasetId}/analyze`, { method: 'POST' }),
+  correctSurveySentiment: (datasetId, responseId, sentiment) =>
+    request(`/api/v1/survey-datasets/${datasetId}/responses/${responseId}/sentiment`, {
+      method: 'PUT',
+      body: { sentiment },
+    }),
+  clearSurveySentiment: (datasetId, responseId) =>
+    request(`/api/v1/survey-datasets/${datasetId}/responses/${responseId}/sentiment`, {
+      method: 'DELETE',
+    }),
 }

@@ -11,6 +11,6 @@ export const NAV_ITEMS = [
   { label: 'Campaigns', icon: Megaphone, to: '/campaigns' },
   { label: 'Activity', icon: History, to: '/activity' },
   { label: 'Messages', icon: MessageSquareText, to: '/messages' },
-  { label: 'Survey Data', icon: ClipboardList },
+  { label: 'Surveys', icon: ClipboardList, to: '/surveys' },
   { label: 'Insights', icon: ChartLine },
 ]

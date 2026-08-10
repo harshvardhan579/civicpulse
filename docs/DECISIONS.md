@@ -652,3 +652,113 @@ with `checkfirst=True`, references them with `create_type=False`, and on
 downgrade drops the survey types, deletes only Phase 3 activity rows, and
 recreates the activity enums without the Phase 3 values — since PostgreSQL has
 no `DROP VALUE`.
+
+## Phase 3A correction — analysis invariants
+
+### 44. A misbehaving analyzer must not strand a dataset
+
+The original `analyze_dataset` caught `AnalyzerError` and nothing else. Anything
+else — a `ValueError` from coercing a non-numeric score, an `AttributeError`
+from a malformed result — escaped the function with the row still marked
+`running`. Since `_begin_analysis` answers `409` for a running dataset, that
+dataset became permanently unanalysable with no path back through the API. A
+stranded dataset is worse than a recorded failure, so the classify block now
+catches any exception, maps a non-`AnalyzerError` to a sanitized inference
+failure, and logs only the upstream class name.
+
+Predictions are also validated before anything is written: a result that is not
+a list of well-formed `SentimentPrediction`s with an in-range confidence is a
+controlled `AnalyzerOutputError`, not a `KeyError` two lines later. `succeeded`
+is therefore unreachable from output that would leave a row unlabelled.
+
+No database trigger was added. The cross-table invariant — succeeded implies
+every response is labelled — is enforced by the analysis transaction and pinned
+by tests that fail against the previous implementation.
+
+## Phase 3B — Survey Intelligence workspace
+
+### 45. The workspace mirrors the Message Studio's shape
+
+`/surveys` with the campaign in the query string, plus a deep-linkable
+`/surveys/datasets/:datasetId`. The same reasoning as decision 27: the backend's
+dataset endpoints are campaign-scoped, the selection has to survive a reload,
+and a campaign detail page should link *into* one canonical surface rather than
+embedding a second copy of it. Consistency between the two features is also
+worth something on its own — a reviewer who has used one already knows the
+other.
+
+### 46. Stored provenance and runtime configuration are different things
+
+Two components that could have been one: `SurveyAnalyzerBadge` reads
+`/survey/config` and describes what the *next* analysis would use;
+`datasetProvenance()` reads a dataset's own columns and describes what produced
+*that* result. They are deliberately separate functions so no call site can
+substitute one for the other.
+
+The visible consequence is the point: after Phase 3A's validation the runtime
+went back to `fake`, and the transformer-analysed datasets still read "Local
+transformer · RoBERTa · cardiffnlp/…". Relabelling them to match the current
+setting would be the single most misleading thing this feature could do.
+
+### 47. Actions follow backend state exactly
+
+Pending offers *Analyze*; running offers nothing and says a second run is
+refused; succeeded offers nothing at all; failed offers an explicit *Retry*.
+Every one of those mirrors what the API would actually answer, so the UI never
+presents a button whose only outcome is an error. There is no automatic
+analysis after import and no automatic retry after failure — both are the kind
+of helpfulness that spends someone's CPU without being asked.
+
+### 48. Nothing is computed in the browser
+
+Counts, percentages, and the mean confidence are rendered exactly as the API
+returns them. Recomputing a percentage client-side would eventually disagree
+with the server over rounding, and there would be no way to say which number
+was right. `SentimentDistribution` derives only one thing — a bar segment's
+width — and even that is stated exactly in the adjacent legend.
+
+### 49. A correction adds a slot; it never replaces one
+
+The response card renders the model's label in its own labelled slot whether or
+not a correction exists. A correction adds a second slot beside it and a note
+saying the original is preserved. The layout states the data contract
+structurally, so the interface would have to be rebuilt to start implying that
+a correction overwrites the model — which is exactly the property worth making
+hard to break.
+
+The two distributions are shown side by side for the same reason, with a
+sentence explaining why they differ, and the copy says a correction "does not
+train or alter the model" because the most natural wrong assumption about this
+feature is that it does.
+
+### 50. A separate sentiment colour scale
+
+`positive` / `caution` were already spoken for by application state, and
+"negative sentiment" is a finding rather than a warning. Three new tokens
+(teal-green, gold, coral) each meet 4.5:1 on the surface colour, and every use
+is paired with a text label and an icon — the colour is redundant, never the
+carrier.
+
+### 51. Cards at every width, not a table
+
+The response text is the widest content on the page and the thing being judged.
+A table forces horizontal scrolling at 390 px to read it, so review is a card
+list at all sizes; the labelled slots stack at narrow widths and sit in a row
+from `sm` upward.
+
+### 52. Client-side display limiting, with the true total always stated
+
+The detail endpoint returns every response — there is no server-side response
+pagination, and the 200-row ceiling is what makes that acceptable. The UI
+renders 25 at a time behind an explicit "Show N more of M" control and always
+states the real total, so the display strategy never hides how much data
+exists.
+
+### 53. Refreshing after a save must not blank the page
+
+`useApiResource` sets `status: 'loading'` on a refresh while keeping the
+previous data. The detail page originally returned a full-page spinner for any
+loading status, so every correction replaced the whole view and threw away the
+reader's scroll position mid-review. The guard is now `loading && !data`, with a
+small "Updating…" indicator instead. Caught by a component test, not by looking
+at it.

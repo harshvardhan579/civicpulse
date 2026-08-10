@@ -3,8 +3,9 @@
 How CivicPulse turns a CSV of synthetic survey responses into sentiment
 results a reviewer can inspect and correct.
 
-This is the **backend** of product-story item 5. There is no Survey UI yet;
-everything below is reachable through the REST API and is covered by tests.
+Product-story item 5. Phase 3A built the persistence, API, and analysis;
+Phase 3B built the workspace on top of it at `/surveys`. Everything below is
+reachable through both the UI and the REST API, and is covered by tests.
 
 > Every response in this feature is synthetic. Nothing here accepts, stores, or
 > analyses real survey data, and no column identifies a respondent.
@@ -218,7 +219,50 @@ transformer-analysed dataset remains readable with its real provenance
 off does not rewrite history. `LLM_PROVIDER` stayed `fake` throughout and the
 Message Studio run count did not change.
 
-## 10. Running it
+## 10. The workspace
+
+Two routes, matching the Message Studio's shape — one canonical surface with
+the campaign in the query string, plus a deep-linkable detail page:
+
+| Route | Purpose |
+| ----- | ------- |
+| `/surveys` | analyzer status, campaign selector, dataset list, CSV import |
+| `/surveys?campaign=<id>` | the same, scoped to one campaign (linked from campaign detail) |
+| `/surveys/datasets/:datasetId` | provenance, distributions, response review |
+
+Campaign detail carries a **Survey Intelligence** action beside **Open Message
+Studio**, so a campaign reaches its own datasets without manual navigation.
+
+### What the UI is careful about
+
+- **A dataset's stored provenance wins.** The badge in the workspace header
+  describes the analyzer the *next* run would use; each dataset card and detail
+  page reports the analyzer that actually produced *that* result, read from its
+  own columns. Switching the runtime back to `fake` leaves a
+  transformer-analysed dataset still labelled "Local transformer · RoBERTa".
+- **Actions follow state.** Pending offers *Analyze responses*; running offers
+  nothing and says why (a second POST is a `409`); succeeded offers nothing at
+  all, because re-analysing would discard reviewer corrections; failed offers an
+  explicit *Retry analysis*. There is no automatic analysis after import and no
+  automatic retry after a failure.
+- **Nothing is computed in the browser.** Counts, percentages, and the mean
+  confidence all come from the API. A percentage recomputed client-side could
+  disagree with the server over rounding, and nothing would say which was right.
+- **The two distributions are shown together**, with a sentence explaining why
+  they differ. A correction never visually replaces the model's label: the model
+  slot stays populated, with its confidence, next to the reviewer's.
+- **Status is text and icon, never colour alone.** The distribution bar is
+  `aria-hidden` with a full-sentence text equivalent, since a segmented bar is
+  unreadable to a screen reader either way.
+- **Response text goes nowhere else.** It is not logged, not put in storage, and
+  not sent anywhere but the API that already holds it.
+
+At 390 px the review becomes stacked cards rather than a scrolling table — the
+response text is the widest content on the page, and a table would force
+horizontal scrolling to read the thing being judged. Verified free of horizontal
+overflow from 360 px to 1440 px.
+
+## 11. Running it
 
 Off by default. Nothing downloads until you ask for it.
 
@@ -244,7 +288,7 @@ curl -X POST localhost:8000/api/v1/campaigns/$CAMPAIGN/survey-datasets \
 curl -X POST localhost:8000/api/v1/survey-datasets/$DATASET/analyze
 ```
 
-## 11. What this is not
+## 12. What this is not
 
 - Not a survey platform. There is no form builder, no distribution, no
   respondent tracking.
@@ -253,3 +297,50 @@ curl -X POST localhost:8000/api/v1/survey-datasets/$DATASET/analyze
 - Not topic modelling, clustering, or summarisation. Those are later phases.
 - Not fine-tuned. It is a stock public model applied off the shelf, and its
   errors are the errors of a stock public model.
+- Not re-validated in Phase 3B. The real transformer ran once, in Phase 3A
+  (§9); Phase 3B was built and tested entirely against the deterministic
+  analyzer, and no Hugging Face inference was performed during it.
+
+## 13. Screenshots
+
+Captured from the running application at the stated viewports. All state was
+produced through the real UI and API — no DOM or database was edited to stage
+them.
+
+| Screenshot | What it shows |
+| ---------- | ------------- |
+| [survey-workspace-1440x900.png](screenshots/survey-workspace-1440x900.png) | campaign selector, analyzer badge, dataset list, import action |
+| [survey-import-1440x900.png](screenshots/survey-import-1440x900.png) | the import dialog with every constraint stated |
+| [survey-dataset-dashboard-1440x900.png](screenshots/survey-dataset-dashboard-1440x900.png) | provenance, summary metrics, and both distributions |
+| [survey-model-vs-effective-1440x900.png](screenshots/survey-model-vs-effective-1440x900.png) | model versus effective, with the reason they differ |
+| [survey-response-review-1440x900.png](screenshots/survey-response-review-1440x900.png) | a correction with the model's own result preserved |
+| [survey-dataset-1024x768.png](screenshots/survey-dataset-1024x768.png) | the tablet transition |
+| [survey-dataset-mobile-390x844.png](screenshots/survey-dataset-mobile-390x844.png) | mobile analytics |
+| [survey-response-mobile-390x844.png](screenshots/survey-response-mobile-390x844.png) | mobile response-review card |
+
+The synthetic CSV used by the end-to-end workflow is
+[frontend/e2e/fixtures/synthetic-survey-responses.csv](../frontend/e2e/fixtures/synthetic-survey-responses.csv).
+Each row carries an explicit cue word from the fake analyzer's own lists, so
+the expected labels follow the documented rule rather than its SHA-256
+fallback.
+
+## 14. Known limitations
+
+- **No server-side response pagination.** The detail endpoint returns every
+  response, and the UI renders 25 at a time behind a "Show more" control while
+  always stating the true total. At the 200-response ceiling that is one
+  payload of a few hundred KB — acceptable now, and the reason the ceiling
+  exists.
+- **No live progress.** Analysis is a synchronous request; the UI shows a
+  pending action and then the terminal result. There is no stage-by-stage
+  stream, and nothing pretends otherwise.
+- **`running` is transient in practice.** Because analysis is synchronous, a
+  dataset is only observably `running` if a second client looks during the
+  call. The state and its `409` are real and tested; they are simply rarely
+  seen.
+- **No re-analysis of a succeeded dataset.** Deliberate — it would discard
+  corrections — but it does mean comparing two analyzers requires importing the
+  file twice.
+- **The dataset list carries no correction count.** `SurveyDatasetSummary` does
+  not include one, and the UI does not invent it; the count appears on the
+  detail page, which does.

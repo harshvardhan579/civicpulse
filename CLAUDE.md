@@ -9,7 +9,7 @@ structured campaign messaging from fictional briefs, critiques and revises it
 with AI under bounded rules, keeps a human reviewer in the loop, and analyses
 synthetic survey responses for sentiment and themes.
 
-**Current phase: 3A complete (Survey Intelligence backend).** Phase 1's
+**Current phase: 3B complete (Survey Intelligence workspace).** Phase 1's
 campaign workspace is tagged `phase-1-complete`. Phase 2 delivers the
 generate → critique → deterministic claim check → bounded revision → human
 review workflow, its REST API, and the Message Studio UI at `/messages` and
@@ -18,8 +18,10 @@ review workflow, its REST API, and the Message Studio UI at `/messages` and
 **Phase 3A (Survey Intelligence backend), complete:** CSV import of synthetic
 survey responses, all-or-nothing validation, persistence, sentiment
 classification by a local BERT-family transformer, aggregates computed from the
-stored rows, and human correction stored beside the model label. API-only —
-there is no Survey UI yet, and that is the next slice. See
+stored rows, and human correction stored beside the model label. Phase 3B adds
+the workspace at `/surveys` and `/surveys/datasets/:datasetId`: import,
+explicit analysis, the sentiment dashboard, the model-versus-effective
+comparison, and response review. See
 [docs/SURVEY_INTELLIGENCE.md](docs/SURVEY_INTELLIGENCE.md).
 
 **Phase 1 (campaign workspace and persistent domain foundation), complete:**

@@ -44,17 +44,35 @@ and every client-supplied value is a lie.
 | 5 | Oversized upload | upload is read with a bound (`MAX_FILE_BYTES + 1`), so a huge body is never fully buffered; 1 MB / 200 rows / 2000 chars enforced server-side | body still traverses the network |
 | 6 | Repeated expensive work | second limiter bucket (20/hour) on generation, analysis, and import | shared by everyone behind one NAT |
 | 7 | Unsafe CORS | explicit origin allowlist, `allow_credentials=False`, malformed origins fail at startup | CORS is a *browser* policy — see §7 |
-| 8 | Spoofed `X-Forwarded-For` | ignored unless `TRUSTED_PROXY_HOPS > 0`; then read from the right-most trusted hop | a NAT's users share an identity |
+| 8 | Spoofed `X-Forwarded-For` | ignored unless `TRUSTED_PROXY_HOPS > 0`; then the left-most (client) entry — see below | a NAT's users share an identity; a caller who sets the header picks their own bucket |
 | 9 | Accidental live provider | fail-closed startup, plus torch/transformers absent from the production image | none |
 | 10 | Local historical data leaking into production | production is a **fresh database**; nothing is dumped or copied | none |
 | 11 | Cleanup deleting the wrong records | scope is `protection = 'visitor'` **positively**, never "not protected" | none |
 | 12 | Half-applied migration or failed seed | migrations run as a pre-deploy step; readiness refuses until a revision is stamped | a failed pre-deploy blocks the release, which is the intent |
 
+**Which `X-Forwarded-For` entry (§8).** The limiter takes the **left-most**
+entry — the original client. Counting in from the right is the more suspicious
+reading, because those entries are the ones our own proxies appended and a
+client cannot forge them; that is what this did first. It does not survive
+contact with a real edge. Railway terminates TLS on a rotating fleet, so the
+right-most entry differs between requests and every request lands in a bucket
+of its own. Measured against the deployment: **40 requests in 11 seconds were
+all allowed** through a limit of 30 per minute. Setting `TRUSTED_PROXY_HOPS=0`
+and falling back to the peer address behaves the same way, for the same reason.
+
+The left-most entry is stable per visitor, and a caller who sets the header can
+therefore choose their own bucket. That is the weaker guarantee but a real one:
+it bounds accidental hammering and casual abuse, which is all this limiter was
+ever for. The hard bound on what a visitor can leave behind is the
+database-backed quota in `app.services.protection`, which counts stored rows
+and no header can influence.
+
 **Not addressed, deliberately.** There is no authentication, so anyone can
 create and delete their own visitor records; a determined attacker with many
-addresses can exhaust the visitor quota; and the limiter is per-process. All
-three are acceptable for a portfolio demo holding nothing but synthetic data,
-and none of them can reach the showcase or spend money.
+addresses — or simply a varying `X-Forwarded-For` — can exhaust the visitor
+quota; and the limiter is per-process, so it resets on restart. All three are
+acceptable for a portfolio demo holding nothing but synthetic data, and none of
+them can reach the showcase or spend money.
 
 ## 3. Data classification
 

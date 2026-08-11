@@ -141,11 +141,23 @@ def client_identity(request: Request, *, trusted_proxy_hops: int) -> str:
         forwarded = request.headers.get("x-forwarded-for", "")
         hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
         if hops:
-            # The left-most entry is the original client, as appended by the
-            # first proxy. Anything further left than our trusted hop count is
-            # client-supplied and must not be believed.
-            index = max(0, len(hops) - trusted_proxy_hops)
-            return hops[min(index, len(hops) - 1)] if len(hops) > trusted_proxy_hops else hops[0]
+            # The left-most entry is the original client. Counting in from the
+            # right instead looks more cautious — those entries are the ones our
+            # own proxies appended, so a client cannot forge them — but it does
+            # not survive contact with a real edge: Railway terminates TLS on a
+            # rotating fleet, so the right-most entry differs from request to
+            # request and every request lands in a bucket of its own. Measured
+            # against the deployment, 40 requests in 11 seconds were all
+            # allowed through a limit of 30 per minute.
+            #
+            # So we take the client entry and accept that a caller who sets the
+            # header can pick their own bucket. That is the weaker guarantee,
+            # but it is a real one: it bounds accidental hammering and casual
+            # abuse, which is what this limiter is for. It was never a defence
+            # against a determined attacker, and the hard bound on what a
+            # visitor can leave behind is the database-backed quota in
+            # app.services.protection, which no header can influence.
+            return hops[0]
 
     return request.client.host if request.client else "unknown"
 

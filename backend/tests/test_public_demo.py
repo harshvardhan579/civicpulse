@@ -511,11 +511,30 @@ class TestClientIdentity:
         request = self._request({"x-forwarded-for": "1.2.3.4"}, peer="10.0.0.1")
         assert client_identity(request, trusted_proxy_hops=1) == "1.2.3.4"
 
-    def test_extra_spoofed_hops_do_not_win(self) -> None:
-        """With one trusted proxy, the trustworthy entry is the one that proxy
-        appended — the right-most — not whatever the client prepended."""
+    def test_the_client_entry_wins_over_later_proxy_hops(self) -> None:
+        """The left-most entry is the identity, even though a caller who sets
+        the header can choose it.
+
+        Counting in from the right is the more suspicious reading and was what
+        this did originally. It fails on a real edge: Railway terminates TLS on
+        a rotating fleet, so the right-most entry changes between requests and
+        nothing ever shares a bucket. Measured against the deployment, 40
+        requests in 11 seconds all passed a limit of 30 per minute. A limiter
+        that never binds is worse than a spoofable one.
+        """
         request = self._request({"x-forwarded-for": "9.9.9.9, 1.2.3.4"}, peer="10.0.0.1")
-        assert client_identity(request, trusted_proxy_hops=1) == "1.2.3.4"
+        assert client_identity(request, trusted_proxy_hops=1) == "9.9.9.9"
+
+    def test_a_rotating_edge_still_shares_one_bucket(self) -> None:
+        """The regression itself: same client, different terminating proxy."""
+        identities = {
+            client_identity(
+                self._request({"x-forwarded-for": f"1.2.3.4, 10.0.0.{n}"}, peer=f"10.0.0.{n}"),
+                trusted_proxy_hops=1,
+            )
+            for n in range(1, 21)
+        }
+        assert identities == {"1.2.3.4"}
 
     def test_a_missing_client_never_raises(self) -> None:
         from starlette.requests import Request

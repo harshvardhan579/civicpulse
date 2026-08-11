@@ -762,3 +762,36 @@ loading status, so every correction replaced the whole view and threw away the
 reader's scroll position mid-review. The guard is now `loading && !data`, with a
 small "Updating…" indicator instead. Caught by a component test, not by looking
 at it.
+
+## Phase 4B.2 — live deployment verification
+
+### 54. The rate limiter's client identity must be the left-most forwarded entry
+
+The limiter derived its bucket key by counting in from the right of
+`X-Forwarded-For`: with one trusted proxy it took the right-most entry, on the
+reasoning that our own edge appended it and a client cannot forge it. That is
+the correct instinct and the wrong outcome. Railway terminates TLS on a
+rotating fleet, so the right-most entry differs between requests; every request
+got its own bucket and the limiter never bound. It passed every unit test,
+because a test constructs one request at a time and never varies the proxy.
+
+Found only by measuring the deployment: 40 requests in 11 seconds were all
+allowed against a documented limit of 30 per minute. Setting
+`TRUSTED_PROXY_HOPS=0` — falling back to the peer address — behaved identically,
+which ruled out the header parsing and pointed at the rotating edge itself. The
+discriminator was supplying a fixed `X-Forwarded-For` by hand: throttling
+appeared immediately (20 of 40 refused), proving the limiter worked and only its
+identity was unstable.
+
+The fix takes `hops[0]`, the original client. This is spoofable — a caller who
+sets the header chooses their own bucket — and that is a genuine reduction in
+what the control promises. It is still the right trade, because the previous
+behaviour promised more and delivered nothing. The limiter's job is to bound
+accidental hammering and casual abuse; the hard bound on what a visitor can
+leave behind is the database-backed quota, which counts stored rows and no
+header can influence. `test_a_rotating_edge_still_shares_one_bucket` pins the
+regression by varying the proxy across twenty requests from one client.
+
+The general lesson is the one worth keeping: a security control that is only
+ever exercised against a synthetic request can be inert in production while
+every test agrees it works.

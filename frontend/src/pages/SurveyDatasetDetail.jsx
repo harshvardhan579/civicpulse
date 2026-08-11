@@ -20,6 +20,8 @@ import {
   statusPresentation,
 } from '../lib/survey'
 import { useApiResource } from '../lib/useApiResource'
+import ReadOnlyNotice from '../components/ReadOnlyNotice'
+import { useCampaignProtection } from '../lib/useCampaignProtection'
 
 /** How many responses render before the reader asks for more. */
 const PAGE_SIZE = 25
@@ -49,6 +51,9 @@ export default function SurveyDatasetDetail() {
     api.getSurveyDataset(datasetId, { signal }),
   )
   const config = useApiResource('survey:config', (signal) => api.getSurveyConfig({ signal }))
+  // The dataset carries only a campaign id, so protection is resolved through
+  // the shared hook rather than re-derived here.
+  const { readOnly } = useCampaignProtection(dataset.data?.campaign_id)
 
   const data = dataset.data
   const status = statusPresentation(data?.status)
@@ -117,7 +122,7 @@ export default function SurveyDatasetDetail() {
   const isRefreshing = dataset.status === 'loading'
 
   const analyzerReady = config.data?.configured === true
-  const canAnalyze = data.status === 'pending' || data.status === 'failed'
+  const canAnalyze = (data.status === 'pending' || data.status === 'failed') && !readOnly
 
   return (
     <div className="space-y-6">
@@ -158,15 +163,19 @@ export default function SurveyDatasetDetail() {
             {status.label}
           </Chip>
           {/* Destructive, so it is an outline that only turns cautionary on
-              hover — discoverable without competing with the primary action. */}
-          <button
-            type="button"
-            onClick={() => setConfirmingDelete(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-sm font-medium text-ink-soft transition-colors hover:border-caution/40 hover:text-caution"
-          >
-            <Trash2 size={14} aria-hidden="true" />
-            Delete dataset
-          </button>
+              hover — discoverable without competing with the primary action.
+              Omitted entirely on a protected dataset, where it would only ever
+              return 403. */}
+          {readOnly ? null : (
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-sm font-medium text-ink-soft transition-colors hover:border-caution/40 hover:text-caution"
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              Delete dataset
+            </button>
+          )}
         </div>
       </div>
 
@@ -236,6 +245,8 @@ export default function SurveyDatasetDetail() {
           </p>
         ) : null}
       </section>
+
+      {readOnly ? <ReadOnlyNotice action="Editing this dataset" /> : null}
 
       {actionError ? <ErrorState message={actionError} /> : null}
 
@@ -381,6 +392,7 @@ export default function SurveyDatasetDetail() {
                     <SurveyResponseCard
                       key={response.id}
                       response={response}
+                      readOnly={readOnly}
                       isSaving={savingId === response.id}
                       disabled={Boolean(savingId) && savingId !== response.id}
                       onCorrect={(sentiment) =>

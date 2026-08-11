@@ -10,6 +10,8 @@ import SurveyAnalyzerBadge from '../components/SurveyAnalyzerBadge'
 import SurveyDatasetCard from '../components/SurveyDatasetCard'
 import { api } from '../lib/api'
 import { useApiResource } from '../lib/useApiResource'
+import ReadOnlyNotice from '../components/ReadOnlyNotice'
+import { isReadOnly } from '../lib/protection'
 
 /**
  * The Survey Intelligence workspace.
@@ -52,6 +54,8 @@ export default function SurveyWorkspace() {
   const settings = config.data
   const analyzerReady = settings?.configured === true
   const campaign = campaigns.data?.items?.find((item) => item.id === campaignId) ?? null
+  // The list already carries `protection`, so no extra request is needed here.
+  const readOnly = isReadOnly(campaign)
 
   async function handleAnalyze(dataset) {
     if (analyzingId) return
@@ -156,19 +160,23 @@ export default function SurveyWorkspace() {
                     {campaign.issue_area} · {campaign.jurisdiction}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setImportOpen(true)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
-                >
-                  <Upload size={14} aria-hidden="true" />
-                  Import CSV
-                </button>
+                {readOnly ? null : (
+                  <button
+                    type="button"
+                    onClick={() => setImportOpen(true)}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+                  >
+                    <Upload size={14} aria-hidden="true" />
+                    Import CSV
+                  </button>
+                )}
               </div>
             ) : null}
           </>
         ) : null}
       </section>
+
+      {readOnly ? <ReadOnlyNotice action="Importing" /> : null}
 
       {notice ? (
         <p
@@ -217,7 +225,8 @@ export default function SurveyWorkspace() {
                     dataset={dataset}
                     onAnalyze={handleAnalyze}
                     isAnalyzing={analyzingId === dataset.id}
-                    canAnalyze={analyzerReady && !analyzingId}
+                    canAnalyze={analyzerReady && !analyzingId && !readOnly}
+                    readOnly={readOnly}
                   />
                 ))}
               </ul>

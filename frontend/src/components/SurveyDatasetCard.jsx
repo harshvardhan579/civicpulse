@@ -17,7 +17,13 @@ import { datasetProvenance, statusPresentation } from '../lib/survey'
  * @param {{dataset: object, onAnalyze?: (dataset: object) => void,
  *   isAnalyzing?: boolean, canAnalyze?: boolean}} props
  */
-export default function SurveyDatasetCard({ dataset, onAnalyze, isAnalyzing, canAnalyze }) {
+export default function SurveyDatasetCard({
+  dataset,
+  onAnalyze,
+  isAnalyzing,
+  canAnalyze,
+  readOnly = false,
+}) {
   const status = statusPresentation(dataset.status)
   const provenance = datasetProvenance(dataset)
   const StatusIcon = status.icon
@@ -25,7 +31,9 @@ export default function SurveyDatasetCard({ dataset, onAnalyze, isAnalyzing, can
   const isPending = dataset.status === 'pending'
   const isFailed = dataset.status === 'failed'
   const isRunning = dataset.status === 'running'
-  const showAnalyze = isPending || isFailed
+  // A protected dataset offers no analysis at all: the button would only
+  // ever return 403, and the screen explains why once, above.
+  const showAnalyze = (isPending || isFailed) && !readOnly
 
   return (
     <li className="rounded-lg border border-line bg-surface p-4 shadow-sm sm:p-5">

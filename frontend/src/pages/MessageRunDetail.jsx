@@ -11,6 +11,8 @@ import WorkflowTrace from '../components/WorkflowTrace'
 import { api } from '../lib/api'
 import { canRetry, groupBySegment } from '../lib/messageStudio'
 import { useApiResource } from '../lib/useApiResource'
+import ReadOnlyNotice from '../components/ReadOnlyNotice'
+import { useCampaignProtection } from '../lib/useCampaignProtection'
 
 const REVIEWABLE_RUN_STATES = new Set(['succeeded', 'partial'])
 
@@ -24,6 +26,11 @@ export default function MessageRunDetail() {
     error,
     refresh,
   } = useApiResource(`message-run:${runId}`, (signal) => api.getMessageRun(runId, { signal }))
+
+  // Called unconditionally, above the loading/error guards: hooks must run in
+  // the same order every render. The id is simply undefined until the run
+  // arrives, which the hook handles.
+  const { readOnly } = useCampaignProtection(run?.campaign_id)
 
   const [busyVariantId, setBusyVariantId] = useState(null)
   const [editing, setEditing] = useState(null)
@@ -72,7 +79,9 @@ export default function MessageRunDetail() {
   if (status === 'error') return <ErrorState message={error} onRetry={refresh} />
   if (!run) return null
 
-  const reviewable = REVIEWABLE_RUN_STATES.has(run.status)
+  // A protected showcase run stays fully readable; only its review controls
+  // go, since every one of them would return 403.
+  const reviewable = REVIEWABLE_RUN_STATES.has(run.status) && !readOnly
   const groups = groupBySegment(run.variants)
   const retryable = canRetry(run)
 
@@ -120,6 +129,8 @@ export default function MessageRunDetail() {
           </button>
         </section>
       ) : null}
+
+      {readOnly ? <ReadOnlyNotice action="Reviewing these variants" /> : null}
 
       {actionError ? (
         <p role="alert" className="text-sm text-caution">

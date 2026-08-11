@@ -11,6 +11,8 @@ import ProviderBadge from '../components/ProviderBadge'
 import { api } from '../lib/api'
 import { CHANNEL_LABELS, OBJECTIVE_LABELS } from '../lib/messageStudio'
 import { useApiResource } from '../lib/useApiResource'
+import ReadOnlyNotice from '../components/ReadOnlyNotice'
+import { isReadOnly } from '../lib/protection'
 
 const GUIDANCE_MAX = 500
 
@@ -57,6 +59,8 @@ export default function MessageStudio() {
   }
 
   const settings = config.data
+  // `campaign` here is the full detail payload, which carries `protection`.
+  const readOnly = isReadOnly(campaign.data)
   const maxSegments = settings?.max_segments_per_run ?? 3
   const maxVariants = settings?.max_variants_per_segment ?? 2
   const configured = settings?.configured === true
@@ -188,7 +192,11 @@ export default function MessageStudio() {
       </section>
 
       {/* --- Launcher ------------------------------------------------------ */}
-      {campaignId && campaign.status === 'ready' && campaign.data ? (
+      {campaignId && campaign.status === 'ready' && campaign.data && readOnly ? (
+        <ReadOnlyNotice action="Generating messages" />
+      ) : null}
+
+      {campaignId && campaign.status === 'ready' && campaign.data && !readOnly ? (
         segments.length === 0 ? (
           <EmptyState
             icon={Users}
@@ -345,7 +353,7 @@ export default function MessageStudio() {
               {configured ? (
                 <button
                   type="submit"
-                  disabled={isRunning || segmentIds.length === 0}
+                  disabled={isRunning || segmentIds.length === 0 || readOnly}
                   className="inline-flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Sparkles size={15} aria-hidden="true" />

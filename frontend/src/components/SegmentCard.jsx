@@ -27,7 +27,7 @@ function SegmentTagList({ label, items }) {
  * @param {{segment: object, onEdit: () => void, onDelete: () => void}} props
  *   segment is an `AudienceSegmentResponse` from the API.
  */
-export default function SegmentCard({ segment, onEdit, onDelete }) {
+export default function SegmentCard({ segment, onEdit, onDelete, readOnly = false }) {
   return (
     <div className="rounded-lg border border-line bg-surface p-5 shadow-sm">
       <div className="flex items-start justify-between gap-3">
@@ -36,22 +36,29 @@ export default function SegmentCard({ segment, onEdit, onDelete }) {
         </h3>
         <div className="flex shrink-0 items-center gap-1.5">
           <SyntheticBadge />
-          <button
-            type="button"
-            onClick={onEdit}
-            aria-label={`Edit ${segment.name}`}
-            className="rounded-md border border-line bg-surface p-1.5 text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
-          >
-            <Pencil size={13} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onDelete}
-            aria-label={`Remove ${segment.name}`}
-            className="rounded-md border border-line bg-surface p-1.5 text-ink-muted transition-colors hover:border-caution/40 hover:text-caution"
-          >
-            <Trash2 size={13} aria-hidden="true" />
-          </button>
+          {/* Omitted rather than disabled: an icon-only button with no label
+              cannot carry its own explanation, and the screen states the
+              read-only reason once, above. */}
+          {readOnly ? null : (
+            <>
+              <button
+                type="button"
+                onClick={onEdit}
+                aria-label={`Edit ${segment.name}`}
+                className="rounded-md border border-line bg-surface p-1.5 text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+              >
+                <Pencil size={13} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={onDelete}
+                aria-label={`Remove ${segment.name}`}
+                className="rounded-md border border-line bg-surface p-1.5 text-ink-muted transition-colors hover:border-caution/40 hover:text-caution"
+              >
+                <Trash2 size={13} aria-hidden="true" />
+              </button>
+            </>
+          )}
         </div>
       </div>
 

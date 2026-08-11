@@ -132,7 +132,7 @@ export default function CampaignDetail() {
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
             <Link
               to={`/messages?campaign=${campaign.id}`}
               className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
@@ -203,14 +203,16 @@ export default function CampaignDetail() {
             <Users size={15} aria-hidden="true" />
             Audience segments
           </h2>
-          <button
-            type="button"
-            onClick={() => setSegmentDialog('create')}
-            className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-line-strong px-3 py-1.5 text-xs font-medium text-ink-soft transition-colors hover:border-accent hover:text-accent"
-          >
-            <Plus size={13} aria-hidden="true" />
-            Add segment
-          </button>
+          {readOnly ? null : (
+            <button
+              type="button"
+              onClick={() => setSegmentDialog('create')}
+              className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-line-strong px-3 py-1.5 text-xs font-medium text-ink-soft transition-colors hover:border-accent hover:text-accent"
+            >
+              <Plus size={13} aria-hidden="true" />
+              Add segment
+            </button>
+          )}
         </div>
 
         {campaign.segments.length === 0 ? (
@@ -225,6 +227,7 @@ export default function CampaignDetail() {
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             {campaign.segments.map((segment) => (
               <SegmentCard
+                readOnly={readOnly}
                 key={segment.id}
                 segment={segment}
                 onEdit={() => setSegmentDialog(segment)}

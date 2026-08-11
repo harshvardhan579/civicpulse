@@ -36,7 +36,14 @@ function SentimentTag({ sentiment, muted = false }) {
  * @param {{response: object, onCorrect: (sentiment: string) => void,
  *   onClear: () => void, isSaving?: boolean, disabled?: boolean}} props
  */
-export default function SurveyResponseCard({ response, onCorrect, onClear, isSaving, disabled }) {
+export default function SurveyResponseCard({
+  response,
+  onCorrect,
+  onClear,
+  isSaving,
+  disabled,
+  readOnly = false,
+}) {
   const isCorrected = Boolean(response.human_sentiment)
   const isAnalyzed = Boolean(response.model_sentiment)
 
@@ -106,7 +113,7 @@ export default function SurveyResponseCard({ response, onCorrect, onClear, isSav
         </p>
       ) : null}
 
-      {isAnalyzed ? (
+      {isAnalyzed && !readOnly ? (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <span
             id={`correct-label-${response.id}`}

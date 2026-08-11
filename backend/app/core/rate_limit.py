@@ -64,10 +64,18 @@ RATE_LIMITED_MESSAGE = (
 
 @dataclass
 class _Window:
-    """One fixed window's counter."""
+    """One fixed window's counter.
+
+    ``length`` is stored per window, not passed in at eviction time. Without
+    it, eviction judged every entry by the *calling* bucket's length: an
+    ordinary 60-second check would delete the 3600-second expensive counters,
+    so the hourly limit could be reset by waiting a minute and making any
+    cheap mutation.
+    """
 
     started_at: float
     count: int
+    length: float
 
 
 class FixedWindowLimiter:
@@ -89,9 +97,9 @@ class FixedWindowLimiter:
 
         window = self._windows.get(key)
         if window is None or now - window.started_at >= window_seconds:
-            self._windows[key] = _Window(started_at=now, count=1)
+            self._windows[key] = _Window(started_at=now, count=1, length=window_seconds)
             self._windows.move_to_end(key)
-            self._evict(now, window_seconds)
+            self._evict(now)
             return None
 
         if window.count >= limit:
@@ -102,12 +110,14 @@ class FixedWindowLimiter:
         self._windows.move_to_end(key)
         return None
 
-    def _evict(self, now: float, window_seconds: float) -> None:
-        """Drop expired windows, then oldest-first if still over the bound."""
+    def _evict(self, now: float) -> None:
+        """Drop expired windows, then oldest-first if still over the bound.
+
+        Each window is judged against its own length, so a short-window bucket
+        can never evict a long-window one.
+        """
         expired = [
-            key
-            for key, window in self._windows.items()
-            if now - window.started_at >= window_seconds
+            key for key, window in self._windows.items() if now - window.started_at >= window.length
         ]
         for key in expired:
             del self._windows[key]

@@ -1,231 +1,207 @@
 # CivicPulse
 
-**Message & Survey Intelligence**
+A civic-engagement workspace that drafts campaign messaging through a bounded,
+human-reviewed AI workflow and analyses survey sentiment without ever
+overwriting what the model said.
 
-CivicPulse is a civic engagement research workspace. It is being built to draft
-structured campaign messaging against fictional briefs, subject that messaging
-to AI criticism and bounded revision, keep a human reviewer in the loop, and
-then analyse synthetic survey responses for sentiment and recurring themes —
-feeding what it learns back into the next round of message generation.
+[**Try the live demo →**](https://frontend-production-d0ad.up.railway.app)
+&nbsp;·&nbsp;
+[![CI](https://github.com/harshvardhan579/civicpulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/harshvardhan579/civicpulse/actions/workflows/ci.yml)
 
-> **All data in CivicPulse is fictional and synthetic.** Campaign briefs,
-> audience segments, messages, and survey responses are invented for research
-> and demonstration. No real voter data is used, and the project does not
-> support individually targeted political persuasion.
+![A completed message run, showing the five bounded workflow stages, the provider call budget, and the prompt and schema versions the run was produced under](docs/screenshots/message-studio-desktop.png)
 
-## Status: Phase 3B complete — Survey Intelligence workspace
+> Everything in the demo is fictional. No real voter data, no real campaign, no
+> outbound sending of any kind, and no hosted model is called — the public
+> deployment runs deterministic stand-in providers.
 
-Phase 1 delivered the persistent campaign workspace: campaign briefs, the
-synthetic audience segments they account for, and an activity log, backed by
-PostgreSQL through Alembic migrations with a full REST API and UI.
+## What CivicPulse does
 
-**Phase 2 adds the AI Message Studio, end to end.** From a stored brief and its
-selected synthetic segments it generates structured message variants, runs a
-structured critic over every one, applies a deterministic unsupported-claim
-check, revises flagged variants **at most once**, and routes every candidate
-through human approve / reject / edit — with the whole trace persisted and
-reload-safe.
+Two workflows sit on one persistent domain model.
 
-The workflow is LangChain-backed, makes **at most three provider calls per run**
-regardless of variant count, and ships with a deterministic fake provider so the
-feature is fully demoable and testable without an API key or a paid call.
+**Message Studio** takes a fictional campaign brief and its synthetic audience
+segments and produces message variants through five stages: generation, an AI
+critique, a *deterministic* claim check that flags numbers absent from the
+brief, at most one bounded revision, and a human review that never overwrites
+what the AI produced. Every run records which provider answered, how many calls
+it made, and the prompt and schema versions in force.
 
-**Phase 3A adds the Survey Intelligence backend** (product-story item 5):
-CSV import of synthetic survey responses, validation, persistence, sentiment
-classification by a **local BERT-family transformer**, aggregate results, and
-human correction stored beside the model's label rather than over it. Survey
-text never leaves the machine — the analyzer has no hosted option, and OpenAI
-is not involved. A deterministic fake analyzer keeps the feature demoable and
-testable with no model download. See
-[docs/SURVEY_INTELLIGENCE.md](docs/SURVEY_INTELLIGENCE.md).
+**Survey Intelligence** imports synthetic CSV survey responses with
+all-or-nothing validation, classifies sentiment as an explicit second step, and
+lets a reviewer correct any label. The correction is stored *beside* the model's
+label, never on top of it, so the dashboard can show the classifier's result and
+the human-corrected result side by side and you can see exactly where they
+disagree.
 
-**Phase 3B adds the Survey Intelligence workspace**: a campaign-scoped surface
-at `/surveys`, CSV import, explicit analysis, a sentiment dashboard, and a
-review experience where a human correction is stored **beside** the model's
-label and visibly never over it — the model and effective distributions are
-shown side by side.
+## Two-minute tour
 
-![Survey Intelligence dataset](docs/screenshots/survey-dataset-dashboard-1440x900.png)
+1. **[Overview](https://frontend-production-d0ad.up.railway.app)** — counts computed from live database state, plus the activity log.
+2. **Campaigns → the showcase campaign** — a fictional brief with guardrails and three audience segments. Edit controls are absent and the page says why: it is read-only so the demo always looks the same.
+3. **Messages** — open the completed run. The five stages, the claim check's findings, and the provider budget are all on the page.
+4. **Surveys → the dataset** — the sentiment dashboard, with *Model result* and *Effective result* shown separately.
+5. **Create your own campaign** — then everything above is editable, including import, analysis and corrections.
 
-![Message run trace](docs/screenshots/message-run-trace-1440x900.png)
+## Core capabilities
 
-**What exists today**
+| Capability | Where it lives |
+| --- | --- |
+| Campaign briefs, guardrails, audience segments | `/campaigns`, `POST/PATCH/DELETE /api/v1/campaigns` |
+| Bounded generate → critique → claim check → revise → review | `/messages`, `app/ai/workflow.py` |
+| Deterministic unsupported-number detection | `app/ai/claim_scan.py` |
+| Human edits that preserve the original AI text | `PATCH /api/v1/message-runs/{id}/variants/{id}` |
+| CSV import with all-or-nothing validation | `app/survey/csv_import.py` |
+| Sentiment analysis as an explicit, separate step | `POST /api/v1/survey-datasets/{id}/analyze` |
+| Corrections stored beside the model label | `PUT/DELETE …/responses/{id}/sentiment` |
+| Immutable activity log | `app/services/activity.py` |
+| Read-only showcase vs. disposable visitor records | `app/services/protection.py` |
 
-- FastAPI backend with `/health` (liveness) and `/ready` (liveness +
-  PostgreSQL `SELECT 1`), plus a versioned REST API under `/api/v1` for
-  campaigns, audience segments, activity, and a workspace overview.
-- SQLAlchemy 2.x models and Alembic migrations, applied automatically on
-  container startup — the schema is never created ad hoc.
-- An idempotent demo seed (`python -m app.scripts.seed_demo`) that creates
-  two fictional campaigns with synthetic audience segments, safe to re-run.
-- React + Vite frontend: a responsive shell and navigation, an Overview page
-  driven entirely by computed data, a searchable/filterable campaign list,
-  create/edit forms, a campaign detail page with full segment management,
-  and a workspace-wide activity feed.
-- Backend and frontend unit/component test suites, a Playwright end-to-end
-  workflow test against the live stack, linting, and a production frontend
-  build.
-- **AI Message Studio** (Phase 2): a launcher at `/messages` and a
-  deep-linkable run trace at `/messages/runs/:runId`, plus `message_runs` and
-  `message_variants` tables, a `generate → critique → bounded revise` workflow
-  built on LangChain, a deterministic unsupported **digit-based** numeric/date
-  claim scan that can force a revision the model did not ask for, versioned
-  provenance snapshots validated on every read, retry that reuses the original
-  snapshot exactly, and human approve/reject/edit — all under
-  `/api/v1/message-studio` and `/api/v1/message-runs`. The run trace shows the
-  five workflow stages, all seven critique dimensions, the deterministic claim
-  findings, and the original alongside every revision. See
-  [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md).
-- **Survey Intelligence backend** (Phase 3A): `survey_datasets` and
-  `survey_responses` tables, CSV import with all-or-nothing validation,
-  a `pending → running → succeeded | failed` analysis lifecycle guarded by a
-  row lock, sentiment classification through a pluggable analyzer
-  (`disabled` / `fake` / `huggingface`), aggregates computed from the stored
-  rows, and human corrections kept separate from model labels — all under
-  `/api/v1/survey`, `/api/v1/survey-datasets`, and
-  `/api/v1/campaigns/{id}/survey-datasets`. No respondent identity is stored
-  anywhere. See [docs/SURVEY_INTELLIGENCE.md](docs/SURVEY_INTELLIGENCE.md).
-- **Survey Intelligence workspace** (Phase 3B): `/surveys` with a campaign
-  selector and truthful analyzer badge, `/surveys/datasets/:datasetId` with
-  provenance, a sentiment distribution with exact counts and an accessible text
-  equivalent, model-versus-effective comparison, response review with
-  correction and clearing, and a "Survey Intelligence" entry on campaign
-  detail. Every number is computed by the backend from stored rows.
-- Documentation of the domain model (see [docs/DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md))
-  and a guided demo script (see [docs/DEMO.md](docs/DEMO.md)).
+## Architecture
 
-**What does not exist yet** — themes/topic modelling, embeddings/clustering, RAG, trend charts,
-authentication, and any cloud/CI/queue infrastructure. Those arrive in later
-phases; see [Scope and safety](CLAUDE.md#scope-and-safety) for the full
-boundary.
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI["React 19 SPA<br/>React Router 7 · Tailwind v4"]
+  end
+  subgraph API["FastAPI · Python 3.12"]
+    R["REST /api/v1"]
+    W["Bounded AI workflow<br/>no DB session held across a provider call"]
+    S["Survey analyzer<br/>local only"]
+    P["Protection + rate limiting"]
+  end
+  DB[("PostgreSQL 18<br/>Alembic migrations")]
+  LLM["Message provider<br/>fake · OpenAI via LangChain"]
 
-### Using the Message Studio
-
-It is **off by default** so a fresh clone makes no AI calls:
-
-```bash
-# Deterministic demo provider — no key, no network, no cost.
-LLM_PROVIDER=fake docker compose up -d backend
-
-# Live provider — requires both values; put the key in a local .env only.
-LLM_PROVIDER=openai OPENAI_API_KEY=... LLM_MODEL=gpt-4o-mini \
-  docker compose up -d backend
-
-curl -sS http://localhost:8000/api/v1/message-studio/config
+  UI -->|JSON| R
+  R --> P
+  P --> W
+  P --> S
+  W --> LLM
+  R --> DB
+  W --> DB
+  S --> DB
 ```
 
-`/config` reports whether the studio is usable and whether the active provider
-is the deterministic demo. It never returns the key, a key prefix, or a key
-length.
+The workflow module is deliberately **acyclic and pure**: it never receives a
+database session, which is what makes "no transaction is open across a provider
+call" a structural property rather than a convention. A run makes at most three
+provider calls — one batched generation, one batched critique, at most one
+batched revision — regardless of how many variants it produces.
 
-### Using Survey Intelligence
+## AI and provider design
 
-Also off by default, and it has no credential of any kind — the analyzer is
-either a local model or a deterministic stand-in.
+The message provider is an interface with two implementations. A **deterministic
+fake** produces stable, inspectable output with no network call. A **live
+adapter** built on `langchain-core` and `langchain-openai` calls OpenAI when you
+supply a key locally.
 
-```bash
-# Deterministic demo analyzer — no model, no download, no network.
-SURVEY_ANALYZER_PROVIDER=fake docker compose up -d backend
+**The public deployment runs the fake, on purpose.** Four reasons, in order of
+weight: a recruiter clicking the link should see the same thing every time;
+an unauthenticated demo that could spend money on a stranger's request is a
+liability; nothing anyone types should be shipped to a third party; and the
+running cost stays predictable. Startup **fails closed** if the deployment is
+configured for public demo mode with a live provider, and the production image
+does not contain `torch` or `transformers` at all.
 
-# The real local transformer (cardiffnlp/twitter-roberta-base-sentiment-latest).
-# The first analysis downloads ~500 MB into the civicpulse_hf_cache volume.
-SURVEY_ANALYZER_PROVIDER=huggingface docker compose up -d backend
+Provenance is recorded per run and never rewritten: a dataset analysed by one
+analyzer keeps saying so even after the runtime is reconfigured. No surface
+names a model that did not actually run.
 
-curl -sS http://localhost:8000/api/v1/survey/config
-```
+## Survey intelligence design
 
-## Requirements
+Analysis is **local only** — no module under `app/survey` may import
+`langchain` or `openai`, because survey text should not leave the machine. Two
+analyzers exist: a deterministic demo analyzer (keyword cues with a SHA-256
+fallback, honestly labelled as *not* a trained model) and a local
+transformer path using `cardiffnlp/twitter-roberta-base-sentiment-latest` on
+CPU, available as an optional install for local use.
 
-Docker and Docker Compose. Node 22 and Python 3.12 are only needed if you
-want to run a service outside its container, or run the Playwright E2E test
-from the host.
+The label rule is the interesting part. A model label is **never overwritten and
+never partially written**: a correction writes a separate human label, and a
+failed analysis clears every model label rather than leaving half the rows
+classified. A survey response belongs to a dataset and to nobody — there is no
+respondent id, not even a pseudonymous one, because that would still permit
+linking a person's answers across datasets.
+
+## Reliability and safety controls
+
+- **Read-only showcase.** Protection is set on the aggregate root, so segments, runs, variants, datasets and responses all inherit it. Enforced in the **service layer** — the UI only explains the rule.
+- **Rate limiting and quotas.** Fixed-window limits on mutations plus a database-backed cap on stored visitor campaigns.
+- **Explicit CORS allowlist**, `allow_credentials=false`, and a trusted-host allowlist. Malformed origins fail at startup.
+- **No provider text escapes.** Failures map to an internal error code and a sentence we wrote; only the exception's class name is logged.
+- **Schema changes are migrations.** Eight hand-written Alembic revisions, single head.
+- **API schema withheld in production** — reduced surface, explicitly *not* authentication.
+
+## Stack
+
+**Frontend** React 19 · Vite 8 · JavaScript · Tailwind CSS v4 · React Router 7 · Vitest · Playwright
+**Backend** Python 3.12 · FastAPI · SQLAlchemy 2 · Pydantic v2 · Alembic · psycopg 3 · Ruff · pytest
+**AI** `langchain-core` + `langchain-openai` for messaging; `transformers` + CPU-only `torch` for local sentiment
+**Data & ops** PostgreSQL 18 · Docker Compose · GitHub Actions · Railway
 
 ## Run it locally
 
 ```bash
-cp .env.example .env      # optional; Compose falls back to the same defaults
+cp .env.example .env          # fake providers by default; no key needed
 docker compose up -d --build
-docker compose ps
 ```
 
-Migrations run automatically as the backend container starts (`alembic
-upgrade head`, before Uvicorn). To populate the two fictional demo
-campaigns:
+Frontend on `5173`, API on `8000`. PostgreSQL publishes on host **5433** (not
+5432, which a native install often occupies).
 
 ```bash
-docker compose exec backend python -m app.scripts.seed_demo
+docker compose exec backend python -m app.scripts.seed_demo   # idempotent demo data
 ```
 
-The seed is idempotent — re-running it skips anything already present and
-never overwrites a row you've since edited by hand.
+## Testing and verification
 
-| Service     | URL                            |
-| ----------- | ------------------------------- |
-| Frontend    | http://localhost:5173          |
-| API         | http://localhost:8000          |
-| API docs    | http://localhost:8000/docs     |
-| Liveness    | http://localhost:8000/health   |
-| Readiness   | http://localhost:8000/ready    |
-| PostgreSQL  | localhost:**5433**             |
+| Suite | Count | How to run |
+| --- | --- | --- |
+| Backend (pytest) | **550** | `docker compose exec backend pytest -q` |
+| Frontend (Vitest) | **272** | `docker compose exec frontend npm run test` |
+| End-to-end (Playwright) | 5 specs | `cd frontend && npm run test:e2e` |
+| Deployed smoke | **26/26** | `scripts/smoke_deployed.sh --frontend <url> --backend <url>` |
 
-### A note on the database port
+Counts verified at commit `5544640` on 2026-08-11. CI runs the backend and
+frontend suites plus a full production-style stack — real containers, real
+migrations, real Playwright — on every push.
 
-The container listens on **5432** internally and is published on host port
-**5433**, leaving host port 5432 free for any native PostgreSQL install.
+## Engineering decisions worth reading
 
-- From the host (psql, GUI tools): `localhost:5433`
-- From another container: `postgres:5432`
+[`docs/DECISIONS.md`](docs/DECISIONS.md) records the reasoning behind each
+phase, including the mistakes. A few that shaped the design:
 
-Stop the stack with `docker compose down`, or `docker compose down -v` to also
-discard the database volume.
+- **The model never sees a UUID.** It receives temporary references and may echo only those; identity is resolved from a stored snapshot. Validating the reference *set* was not enough — each variant's segment reference also has to agree with the position implied by its own reference.
+- **A limiter that never binds is worse than a spoofable one.** Keying rate limits on the unforgeable end of `X-Forwarded-For` failed in production because the edge terminates TLS on a rotating fleet: 40 requests in 11 seconds all passed a limit of 30/minute. Found by measuring the deployment, not by testing it.
+- **Autogenerated migrations are not trustworthy.** Every revision here is hand-written and round-tripped, after autogenerate missed things more than once.
+- **Versioned JSON dispatches on read.** Stored contracts are frozen; a new version is added alongside rather than editing one that historical rows were written with.
 
-## Validate
+## Limitations
 
-```bash
-# Configuration and containers
-docker compose config
-docker compose ps
+Stated plainly, because they are design choices rather than oversights:
 
-# API
-curl -sS http://localhost:8000/health
-curl -sS http://localhost:8000/ready
-curl -sS http://localhost:8000/api/v1/overview
+- **The public demo is unauthenticated.** Anyone can create and delete their own records. Nothing protects the showcase except server-side rules, and nothing needs to — all data is synthetic.
+- **The rate limiter is process-local.** It resets on restart and would allow the full quota per replica, so the deployment is pinned to one. It bounds accidental hammering, not a determined attacker.
+- **Production providers are deterministic stand-ins.** The live OpenAI path exists and is exercised by tests, but the deployed demo does not call it.
+- **Visitor records are quota-bounded and disposable**, and may be cleaned up.
+- **No agents, no retrieval, no vector search.** The AI workflow is a fixed, acyclic, three-call pipeline with a human at the end. That is the design, not a stepping stone.
 
-# Migrations
-docker compose exec backend alembic heads     # exactly one head
-docker compose exec backend alembic current
+## Documentation
 
-# Backend: tests, lint, and dependency check
-docker compose exec backend pytest -q
-docker compose exec backend ruff check .
-docker compose exec backend ruff format --check .
-docker compose exec backend pip check
+| Document | What it covers |
+| --- | --- |
+| [`docs/AI_WORKFLOW.md`](docs/AI_WORKFLOW.md) | The message workflow, its contracts and its bounds |
+| [`docs/SURVEY_INTELLIGENCE.md`](docs/SURVEY_INTELLIGENCE.md) | Import, analysis, corrections and aggregates |
+| [`docs/DOMAIN_MODEL.md`](docs/DOMAIN_MODEL.md) | Entities, relationships and privacy constraints |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Why things are built the way they are |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Production topology, threat table and configuration |
+| [`docs/DEMO.md`](docs/DEMO.md) | A guided walkthrough with screenshots |
 
-# Frontend: tests, lint, and production build
-docker compose exec frontend npm run test
-docker compose exec frontend npm run lint
-docker compose exec frontend npm run build
+## Scope
 
-# End-to-end (from the host, against the running stack — installs its own
-# browser once with `npx playwright install chromium`)
-cd frontend && npm run test:e2e
-```
+Out of scope for this project, permanently: real voter data, individually
+targeted persuasion, partisan advocacy, and **outbound sending of any kind** —
+no email, SMS, social or publication. Nothing here models a recipient or a
+delivery.
 
-## Repository layout
+---
 
-```
-backend/    FastAPI application, SQLAlchemy models, Alembic migrations,
-            services, tests, and container definition
-frontend/   React + Vite application, components, pages, unit/component
-            tests, a Playwright E2E spec, and container definition
-docs/       Architecture decisions, domain model, the AI workflow, survey
-            intelligence, and a demo script
-```
-
-Design and scope decisions are recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
-The persisted domain — entities, relationships, and why the audit columns
-work the way they do — is in [docs/DOMAIN_MODEL.md](docs/DOMAIN_MODEL.md).
-The bounded AI message workflow is in [docs/AI_WORKFLOW.md](docs/AI_WORKFLOW.md),
-and the survey pipeline in [docs/SURVEY_INTELLIGENCE.md](docs/SURVEY_INTELLIGENCE.md).
-A guided walkthrough of the running app is in [docs/DEMO.md](docs/DEMO.md).
-Conventions for AI coding sessions are in [CLAUDE.md](CLAUDE.md).
+<sub>Additional screenshots: [campaign workspace](docs/screenshots/campaign-workspace-desktop.png) · [survey dashboard](docs/screenshots/survey-intelligence-desktop.png) · [overview](docs/screenshots/overview-desktop.png) · [mobile](docs/screenshots/campaign-mobile.png)</sub>

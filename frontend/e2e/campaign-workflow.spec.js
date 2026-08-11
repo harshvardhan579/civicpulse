@@ -58,7 +58,10 @@ test('create with an initial segment, edit, add a second segment, verify activit
   await expect(page.getByRole('heading', { name: 'Campaigns', level: 1 })).toBeVisible()
 
   // 4. Create a uniquely named E2E- campaign
-  await page.getByRole('link', { name: 'New campaign' }).click()
+  // The header link and the empty-state action share this name, and both
+  // are present when the list is empty — which is the state a fresh
+  // database starts in, and therefore the state CI always sees.
+  await page.getByRole('link', { name: 'New campaign' }).first().click()
   await expect(page.getByRole('heading', { name: 'New campaign', level: 1 })).toBeVisible()
 
   await page.getByLabel('Title').fill(CAMPAIGN_TITLE)

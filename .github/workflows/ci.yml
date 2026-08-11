@@ -192,6 +192,13 @@ jobs:
           LLM_PROVIDER: fake
           SURVEY_ANALYZER_PROVIDER: fake
 
+      - name: Seed the demo campaigns
+        # A CI database starts completely empty. The development E2E workflows
+        # assume the state a developer actually has after following the README,
+        # which is this idempotent seed — without it they fail on "a synthetic
+        # campaign must exist", as the first CI run did.
+        run: docker compose exec -T backend python -m app.scripts.seed_demo
+
       - name: Confirm both providers are fake
         run: |
           set -euo pipefail

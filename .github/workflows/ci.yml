@@ -1,0 +1,267 @@
+name: CI
+
+# Runs on every pull request into main and on every push to main, plus
+# manually. There is no scheduled run: nothing here depends on the outside
+# world, so a nightly build would only re-prove the same thing.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only. Nothing in this workflow writes to the repository, publishes a
+# package, or comments on a pull request, so it is given no permission to.
+permissions:
+  contents: read
+
+# A newer push to the same ref makes an older run pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Both providers are the deterministic fakes everywhere in CI. No API key is
+  # configured, no repository secret is referenced, and no job could reach a
+  # hosted model even if it tried — the survey analyzer has no hosted option at
+  # all, and the message provider would need a key it is never given.
+  LLM_PROVIDER: fake
+  SURVEY_ANALYZER_PROVIDER: fake
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      # A throwaway database that exists only for this job. The developer's
+      # local database is never involved: CI has no access to it, and the
+      # suite creates and drops its own `<database>_test` inside this service.
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: civicpulse
+          POSTGRES_PASSWORD: civicpulse_ci
+          POSTGRES_DB: civicpulse
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U civicpulse -d civicpulse"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgresql+psycopg://civicpulse:civicpulse_ci@localhost:5432/civicpulse
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install dependencies
+        # `[dev]` only — deliberately not `[local-analyzer]`. That extra is
+        # torch and transformers (~1.2 GB), and nothing in the suite needs
+        # them: `huggingface_analyzer` imports transformers inside a function,
+        # and every test patches that seam rather than loading a model. CI must
+        # never download a model.
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Ruff check
+        run: ruff check .
+
+      - name: Ruff format check
+        run: ruff format --check .
+
+      - name: Dependency consistency
+        run: pip check
+
+      - name: Import check
+        run: python -c "import app.main; print('imports ok')"
+
+      - name: Migrate a fresh database from base to head
+        # The service container starts empty, so this is a genuine base -> head
+        # run every time, not an incremental upgrade of an existing schema.
+        run: alembic upgrade head
+
+      - name: Exactly one Alembic head
+        run: |
+          heads=$(alembic heads | grep -c '(head)')
+          echo "heads: $heads"
+          test "$heads" -eq 1
+
+      - name: Tests
+        run: pytest -q
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests
+        run: npm run test
+
+      - name: Production build
+        # A production build without this variable fails by design, so the
+        # value is supplied here. It is a public URL, not a secret — every
+        # VITE_* value is readable in the shipped bundle.
+        env:
+          VITE_API_BASE_URL: https://api.example.invalid
+        run: npm run build
+
+      - name: Scan the built bundle
+        # The bundle is what reaches a browser. It must carry no credential and
+        # no localhost API fallback, which would deploy green and then fail for
+        # every visitor.
+        run: |
+          set -euo pipefail
+          fail=0
+          for pattern in 'sk-[A-Za-z0-9_-]{20,}' 'OPENAI_API_KEY' 'postgresql' 'DATABASE_URL' 'localhost:8000'; do
+            if grep -rlE "$pattern" dist/ >/dev/null 2>&1; then
+              echo "::error::forbidden pattern in built bundle: $pattern"
+              fail=1
+            fi
+          done
+          test "$fail" -eq 0
+          echo "bundle clean"
+
+  release:
+    name: Release verification
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      # --- development stack: the two long-standing workflows ---------------
+      - name: Start the development stack
+        run: |
+          docker compose up -d --build
+          for _ in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/ready || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          curl -sS -o /dev/null -w 'ready: %{http_code}\n' http://localhost:8000/ready
+        env:
+          LLM_PROVIDER: fake
+          SURVEY_ANALYZER_PROVIDER: fake
+
+      - name: Confirm both providers are fake
+        run: |
+          set -euo pipefail
+          curl -sS localhost:8000/api/v1/message-studio/config | grep -q '"provider":"fake"'
+          curl -sS localhost:8000/api/v1/survey/config | grep -q '"provider":"fake"'
+          echo "both providers fake"
+
+      - name: Development Playwright workflows
+        working-directory: frontend
+        run: npm run test:e2e
+
+      - name: Stop the development stack
+        if: always()
+        run: docker compose down -v
+
+      # --- production stack: public demo, isolated database ------------------
+      - name: Start the production-style stack
+        run: |
+          docker compose -f docker-compose.prod-test.yml up -d --build
+          for _ in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8099/health || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+
+      - name: Readiness refuses before the migration
+        # An empty database is exactly the state between a container starting
+        # and its migration finishing, and readiness must say no.
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8099/ready)
+          echo "pre-migration readiness: $code"
+          test "$code" = "503"
+
+      - name: Migrate and seed the showcase
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.prod-test.yml exec -T backend alembic upgrade head
+          curl -sS -o /dev/null -w 'post-migration readiness: %{http_code}\n' http://localhost:8099/ready
+          docker compose -f docker-compose.prod-test.yml exec -T backend python -m app.scripts.seed_public_demo
+
+      - name: Seeding is idempotent
+        run: |
+          set -euo pipefail
+          out=$(docker compose -f docker-compose.prod-test.yml exec -T backend python -m app.scripts.seed_public_demo)
+          echo "$out"
+          echo "$out" | grep -q 'campaign_created=False'
+
+      - name: Deployed smoke checks
+        run: ./scripts/smoke_deployed.sh --frontend http://localhost:8098 --backend http://localhost:8099
+
+      - name: Public-demo Playwright workflows
+        working-directory: frontend
+        run: npm run test:e2e:public-demo
+
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failures
+          # Traces and screenshots of a synthetic demo containing invented
+          # campaigns and invented survey responses. No credential, no database
+          # dump, no environment file.
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          retention-days: 3
+          if-no-files-found: ignore
+
+      - name: Tear down the production-style stack
+        # `always()`, so a failed test still removes the containers, the
+        # network, and the throwaway volume.
+        if: always()
+        run: docker compose -f docker-compose.prod-test.yml down -v

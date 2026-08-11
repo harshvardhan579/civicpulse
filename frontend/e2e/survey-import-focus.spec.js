@@ -49,7 +49,7 @@ for (const viewport of [
     const campaignId = await firstCampaignId(request)
 
     await page.goto(`/surveys?campaign=${campaignId}`)
-    await page.getByRole('heading', { name: 'Survey datasets' }).waitFor()
+    await page.getByRole('heading', { name: 'Survey datasets', exact: true }).waitFor()
     await page.getByRole('button', { name: 'Import CSV' }).first().click()
 
     const dialog = page.getByRole('dialog')

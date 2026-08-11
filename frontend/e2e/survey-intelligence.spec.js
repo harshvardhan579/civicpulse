@@ -247,7 +247,7 @@ test('import, analyze, review, correct, and persist a survey dataset', async ({
 
   // 18. The dataset appears in its campaign's list.
   await page.getByRole('link', { name: 'Survey Intelligence' }).click()
-  await expect(page.getByRole('heading', { name: 'Survey datasets' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Survey datasets', exact: true })).toBeVisible()
   const listed = page.getByRole('listitem').filter({ hasText: DATASET_NAME })
   await expect(listed).toBeVisible()
   await expect(listed.getByText('Complete', { exact: true })).toBeVisible()

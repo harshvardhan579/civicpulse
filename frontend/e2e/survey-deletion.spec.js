@@ -177,7 +177,7 @@ test('delete one dataset, keeping its campaign, its sibling, and history', async
   await dialog.getByRole('button', { name: 'Delete dataset' }).click()
 
   // 11. Navigation lands on the campaign-scoped workspace.
-  await expect(page.getByRole('heading', { name: 'Survey datasets' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Survey datasets', exact: true })).toBeVisible()
   expect(new URL(page.url()).searchParams.get('campaign')).toBe(campaign.id)
 
   // 10. Exactly one DELETE, for this dataset.
@@ -190,7 +190,7 @@ test('delete one dataset, keeping its campaign, its sibling, and history', async
 
   // 13. Still gone after a reload.
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Survey datasets' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Survey datasets', exact: true })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: DOOMED })).toHaveCount(0)
 
   // Nothing has gone wrong up to here. Checked *before* step 14, which
@@ -258,7 +258,7 @@ test('the confirmation is usable at 390x844', async ({ page, request }, testInfo
   ).toBe(false)
 
   await dialog.getByRole('button', { name: 'Delete dataset' }).click()
-  await expect(page.getByRole('heading', { name: 'Survey datasets' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Survey datasets', exact: true })).toBeVisible()
   await expect(page.getByRole('listitem').filter({ hasText: DOOMED })).toHaveCount(0)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1),

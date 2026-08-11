@@ -113,7 +113,7 @@ test.describe('protected showcase', () => {
     await page.goto(`/surveys?campaign=${campaign.id}`)
     await expect(page.getByText(/Importing is unavailable/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Import CSV' })).toHaveCount(0)
-    await expect(page.getByRole('heading', { name: 'Survey datasets' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Survey datasets', exact: true })).toBeVisible()
 
     // 6. Dataset detail (a deep URL loaded directly): analytics readable,
     //    corrections and deletion absent.
@@ -338,7 +338,7 @@ test.describe('temporary visitor workflow', () => {
     const confirm = page.getByRole('dialog')
     await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused()
     await confirm.getByRole('button', { name: 'Delete dataset' }).click()
-    await expect(page.getByRole('heading', { name: 'Survey datasets' }).first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Survey datasets', exact: true }).first()).toBeVisible()
     expect(mutations.filter((entry) => entry.startsWith('DELETE'))).toHaveLength(1)
 
     // 9. Its direct URL is a safe not-found.

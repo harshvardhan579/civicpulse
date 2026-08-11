@@ -18,14 +18,21 @@ vi.mock('../../lib/api', () => ({
     correctSurveySentiment: vi.fn(),
     clearSurveySentiment: vi.fn(),
     deleteSurveyDataset: vi.fn(),
+    // Added in Phase 4A.1: the page resolves its campaign's protection
+    // through `useCampaignProtection`, so this call now exists on every
+    // render of the dataset detail page.
+    getCampaign: vi.fn(),
   },
 }))
 
 afterEach(() => vi.resetAllMocks())
 
-function mockApi({ dataset = SUCCEEDED_DATASET_DETAIL } = {}) {
+function mockApi({ dataset = SUCCEEDED_DATASET_DETAIL, protection = 'none' } = {}) {
   api.getSurveyDataset.mockResolvedValue(dataset)
   api.getSurveyConfig.mockResolvedValue(SURVEY_CONFIG_FAKE)
+  // An ordinary campaign by default, so deletion stays available — these
+  // tests are about the deletion workflow, not about protection.
+  api.getCampaign.mockResolvedValue({ id: 'c1', title: 'Fictional campaign', protection })
 }
 
 function renderDetail(datasetId = 'd-done') {

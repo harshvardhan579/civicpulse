@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:public-demo": "playwright test --config playwright.public-demo.config.js"
   },
   "dependencies": {
     "lucide-react": "^1.30.0",

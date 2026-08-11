@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '../../lib/api'
 import MessageRunDetail from '../../pages/MessageRunDetail'
@@ -12,6 +12,9 @@ vi.mock('../../lib/api', () => ({
     getMessageRun: vi.fn(),
     reviewMessageVariant: vi.fn(),
     retryMessageRun: vi.fn(),
+    // Added in Phase 4A.1: the trace resolves its campaign's protection
+    // through `useCampaignProtection`.
+    getCampaign: vi.fn(),
   },
 }))
 
@@ -32,6 +35,13 @@ function renderRun(runId = 'r1') {
 function variantCard(index) {
   return screen.getByRole('heading', { name: `Variant ${index}` }).closest('article')
 }
+
+// The trace resolves its campaign's protection on every render. An ordinary
+// campaign by default, so the review controls stay available — these tests are
+// about the trace, not about protection.
+beforeEach(() => {
+  api.getCampaign.mockResolvedValue({ id: 'c1', title: 'Fictional campaign', protection: 'none' })
+})
 
 describe('Message run trace', () => {
   it('renders the run header from the stored snapshot', async () => {

@@ -21,6 +21,9 @@ vi.mock('../../lib/api', () => ({
     analyzeSurveyDataset: vi.fn(),
     correctSurveySentiment: vi.fn(),
     clearSurveySentiment: vi.fn(),
+    // Added in Phase 4A.1: the page resolves its campaign's protection
+    // through `useCampaignProtection`.
+    getCampaign: vi.fn(),
   },
 }))
 
@@ -29,6 +32,9 @@ afterEach(() => vi.resetAllMocks())
 function mockApi({ dataset = SUCCEEDED_DATASET_DETAIL, config = SURVEY_CONFIG_FAKE } = {}) {
   api.getSurveyDataset.mockResolvedValue(dataset)
   api.getSurveyConfig.mockResolvedValue(config)
+  // An ordinary campaign, so the review controls stay available — these tests
+  // are about the dataset view, not about protection.
+  api.getCampaign.mockResolvedValue({ id: 'c1', title: 'Fictional campaign', protection: 'none' })
 }
 
 function renderDetail(datasetId = 'd-done') {

@@ -458,6 +458,22 @@ class TestRateLimiter:
 
         assert limiter.tracked <= _MAX_TRACKED_CLIENTS
 
+    def test_a_short_window_never_evicts_a_long_one(self) -> None:
+        """The defect this guards: eviction once judged every entry by the
+        calling bucket's length, so a 60-second check deleted the 3600-second
+        expensive counters and the hourly limit could be reset by waiting a
+        minute and making any cheap mutation."""
+        now = [1000.0]
+        limiter = FixedWindowLimiter(clock=lambda: now[0])
+        limiter.check("1.1.1.1", "expensive", limit=1, window_seconds=3600)
+
+        now[0] += 120
+        # A fresh short window, which also triggers eviction.
+        limiter.check("1.1.1.1", "mutations", limit=30, window_seconds=60)
+
+        # The hourly counter must still be spent.
+        assert limiter.check("1.1.1.1", "expensive", limit=1, window_seconds=3600) is not None
+
     def test_expired_windows_are_dropped(self) -> None:
         now = [1000.0]
         limiter = FixedWindowLimiter(clock=lambda: now[0])

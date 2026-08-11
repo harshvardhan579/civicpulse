@@ -41,6 +41,15 @@ services:
       SURVEY_ANALYZER_PROVIDER: fake
       CORS_ORIGINS: http://localhost:8098
       TRUSTED_PROXY_HOPS: "1"
+      # Deliberately generous **for this harness only**. The production
+      # defaults (30/min, 20/hour) are real and correct, but they throttle a
+      # repeated end-to-end suite: every run spends several expensive
+      # operations against one client address, and the hourly window does not
+      # reset between runs. The limiter's exact boundary is proven
+      # deterministically in tests/test_rate_limit_middleware.py with an
+      # injected clock, which is a better place for it than a browser test.
+      PUBLIC_DEMO_RATE_LIMIT_PER_MINUTE: "600"
+      PUBLIC_DEMO_EXPENSIVE_LIMIT_PER_HOUR: "600"
       # Railway assigns PORT; this proves the container honours it rather than
       # hardcoding 8000.
       PORT: "8080"

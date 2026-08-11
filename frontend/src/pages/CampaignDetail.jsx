@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { ArrowLeft, ClipboardList, Pencil, Plus, Sparkles, Trash2, Users } from 'lucide-react'
+import { ArrowLeft, ClipboardList, Lock, Pencil, Plus, Sparkles, Trash2, Users } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
+import Chip from '../components/Chip'
 import ConfirmDialog from '../components/ConfirmDialog'
 import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
@@ -12,6 +13,11 @@ import StatusBadge from '../components/StatusBadge'
 import SyntheticBadge from '../components/SyntheticBadge'
 import { api } from '../lib/api'
 import { formatDateTime } from '../lib/format'
+import {
+  SHOWCASE_READONLY_EXPLANATION,
+  SHOWCASE_READONLY_TITLE,
+  isReadOnly,
+} from '../lib/protection'
 import { useApiResource } from '../lib/useApiResource'
 
 function DetailField({ label, children }) {
@@ -91,6 +97,11 @@ export default function CampaignDetail() {
   if (status === 'error') return <ErrorState message={error} onRetry={refresh} />
   if (!campaign) return null
 
+  // The backend refuses these mutations with a 403 regardless. Hiding the
+  // controls is a courtesy so a visitor is told why, rather than discovering
+  // it by clicking.
+  const readOnly = isReadOnly(campaign)
+
   return (
     <div className="space-y-6">
       <Link
@@ -107,6 +118,11 @@ export default function CampaignDetail() {
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={campaign.status} />
               {campaign.is_synthetic ? <SyntheticBadge /> : null}
+              {readOnly ? (
+                <Chip tone="accent" icon={Lock} title={SHOWCASE_READONLY_EXPLANATION}>
+                  {SHOWCASE_READONLY_TITLE}
+                </Chip>
+              ) : null}
             </div>
             <h1 className="mt-2.5 text-xl font-semibold tracking-tight break-words text-ink">
               {campaign.title}
@@ -131,23 +147,33 @@ export default function CampaignDetail() {
               <ClipboardList size={14} aria-hidden="true" />
               Survey Intelligence
             </Link>
-            <Link
-              to={`/campaigns/${campaign.id}/edit`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
-            >
-              <Pencil size={14} aria-hidden="true" />
-              Edit
-            </Link>
-            <button
-              type="button"
-              onClick={() => setDeleteTarget('campaign')}
-              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-caution/40 hover:text-caution"
-            >
-              <Trash2 size={14} aria-hidden="true" />
-              Delete
-            </button>
+            {readOnly ? null : (
+              <>
+                <Link
+                  to={`/campaigns/${campaign.id}/edit`}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+                >
+                  <Pencil size={14} aria-hidden="true" />
+                  Edit
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget('campaign')}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-caution/40 hover:text-caution"
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  Delete
+                </button>
+              </>
+            )}
           </div>
         </div>
+
+        {readOnly ? (
+          <p className="mt-3 rounded-md border border-accent/20 bg-accent-soft px-3 py-2 text-xs leading-relaxed text-ink-soft">
+            {SHOWCASE_READONLY_EXPLANATION}
+          </p>
+        ) : null}
 
         <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs text-ink-muted">
           <div>

@@ -16,6 +16,11 @@ from app.schemas.campaign import CampaignCreate, CampaignDetail, CampaignSummary
 from app.services.activity import record_event
 from app.services.audience_segments import add_segment
 from app.services.errors import commit_or_conflict
+from app.services.protection import (
+    assert_campaign_mutable,
+    assert_visitor_quota_available,
+    new_campaign_protection,
+)
 
 
 def _segment_count_subquery():
@@ -41,6 +46,7 @@ def to_summary(campaign: Campaign, segment_count: int) -> CampaignSummary:
         jurisdiction=campaign.jurisdiction,
         status=campaign.status,
         is_synthetic=campaign.is_synthetic,
+        protection=campaign.protection,
         segment_count=segment_count,
         created_at=campaign.created_at,
         updated_at=campaign.updated_at,
@@ -117,7 +123,12 @@ def create_campaign(db: Session, payload: CampaignCreate) -> CampaignDetail:
     before ``db.commit()`` is reached, so the whole operation rolls back with
     nothing partially persisted.
     """
+    # Refuse before doing any work: a public demo that is already full should
+    # not parse and validate a payload it will not keep.
+    assert_visitor_quota_available(db)
+
     campaign = Campaign(
+        protection=new_campaign_protection(),
         title=payload.title,
         issue_area=payload.issue_area,
         jurisdiction=payload.jurisdiction,
@@ -166,6 +177,7 @@ def update_campaign(db: Session, campaign_id: uuid.UUID, payload: CampaignUpdate
     provided values match the current row emits none.
     """
     campaign = get_campaign_or_404(db, campaign_id)
+    assert_campaign_mutable(campaign)
 
     provided = payload.model_dump(exclude_unset=True)
     new_status = provided.pop("status", None)
@@ -215,6 +227,7 @@ def delete_campaign(db: Session, campaign_id: uuid.UUID) -> None:
     can no longer be linked to a campaign page.
     """
     campaign = get_campaign_or_404(db, campaign_id)
+    assert_campaign_mutable(campaign)
     title = campaign.title
     campaign_ref_id = campaign.id
 

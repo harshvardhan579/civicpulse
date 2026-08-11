@@ -33,6 +33,7 @@ from app.schemas.message_run import (
     VariantRejectRequest,
 )
 from app.services.activity import record_event
+from app.services.protection import assert_campaign_id_mutable
 
 _REVIEWABLE_RUN_STATES = frozenset({MessageRunStatus.SUCCEEDED, MessageRunStatus.PARTIAL})
 
@@ -96,6 +97,7 @@ def set_decision(
     payload: VariantApproveRequest | VariantRejectRequest,
 ) -> MessageVariant:
     """Approve or reject a variant, recording one event only if it changed."""
+    assert_campaign_id_mutable(db, run.campaign_id)
     _require_reviewable(run)
 
     decision = (
@@ -131,6 +133,7 @@ def apply_edit(
     db: Session, run: MessageRun, variant: MessageVariant, payload: VariantEditRequest
 ) -> MessageVariant:
     """Store a human edit alongside — never over — the AI output."""
+    assert_campaign_id_mutable(db, run.campaign_id)
     _require_reviewable(run)
 
     edited = payload.human_edited_text.strip()

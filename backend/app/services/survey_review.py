@@ -19,6 +19,7 @@ from app.models.enums import ActivityEventType, EntityType, SentimentLabel
 from app.models.survey_dataset import SurveyDataset
 from app.models.survey_response import SurveyResponse
 from app.services.activity import record_event
+from app.services.protection import assert_campaign_id_mutable
 
 NOT_ANALYSED_MESSAGE = (
     "This response has not been classified yet, so there is no model label to correct."
@@ -63,6 +64,7 @@ def set_correction(
     sentiment: SentimentLabel,
 ) -> SurveyResponse:
     """Record a human sentiment, preserving the model's label and confidence."""
+    assert_campaign_id_mutable(db, dataset.campaign_id)
     if response.model_sentiment is None:
         raise HTTPException(status.HTTP_409_CONFLICT, NOT_ANALYSED_MESSAGE)
 
@@ -92,6 +94,7 @@ def clear_correction(
     db: Session, dataset: SurveyDataset, response: SurveyResponse
 ) -> SurveyResponse:
     """Remove a human correction so the model's label is effective again."""
+    assert_campaign_id_mutable(db, dataset.campaign_id)
     if response.human_sentiment is None:
         return response
 

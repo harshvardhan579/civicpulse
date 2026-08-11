@@ -71,16 +71,32 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 
 def check_database_connection() -> None:
-    """Execute a lightweight ``SELECT 1`` against PostgreSQL.
+    """Verify PostgreSQL is reachable *and* carrying a usable schema.
+
+    A ``SELECT 1`` alone would report ready against an empty database — the
+    exact state between a service starting and its migration finishing, which
+    is when a readiness probe most needs to say no. So this also asks Alembic
+    which revision is stamped, and requires one to be present.
+
+    It deliberately does **not** check for a *specific* revision: the deploy
+    order is migrate-then-start, and pinning a revision here would make every
+    schema change a coordinated two-step release. Nor does it return the
+    revision to the caller — a readiness payload is public, and the schema
+    history is not something it needs to publish.
 
     Raises:
-        DatabaseUnavailableError: if the query cannot be executed. The original
-            exception is chained for server-side diagnostics, but callers must
-            not forward its text to clients.
+        DatabaseUnavailableError: if the query cannot be executed or no schema
+            revision is stamped. The original exception is chained for
+            server-side diagnostics, but callers must not forward its text.
     """
     try:
         with get_engine().connect() as connection:
             connection.execute(text("SELECT 1"))
+            revision = connection.execute(
+                text("SELECT version_num FROM alembic_version LIMIT 1")
+            ).scalar()
+            if not revision:
+                raise DatabaseUnavailableError("No schema revision is stamped")
     except SQLAlchemyError as exc:
         # Logged server-side with a traceback for debugging. SQLAlchemy masks
         # the password in URL representations, and the HTTP response below

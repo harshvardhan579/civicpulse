@@ -20,6 +20,7 @@ from app.models.enums import ActivityEventType, EntityType
 from app.schemas.audience_segment import AudienceSegmentCreate, AudienceSegmentUpdate
 from app.services.activity import record_event
 from app.services.errors import commit_or_conflict
+from app.services.protection import assert_campaign_mutable
 
 
 def _check_unique_name(
@@ -80,6 +81,7 @@ def add_segment(db: Session, campaign: Campaign, payload: AudienceSegmentCreate)
     campaign creation with nested initial segments, so both paths share one
     transaction boundary owned by the caller.
     """
+    assert_campaign_mutable(campaign)
     _check_unique_name(db, campaign.id, payload.name)
 
     segment = AudienceSegment(
@@ -124,6 +126,7 @@ def update_segment(
     payload: AudienceSegmentUpdate,
 ) -> AudienceSegment:
     """Apply a partial update, recording an event only if something changed."""
+    assert_campaign_mutable(campaign)
     provided = payload.model_dump(exclude_unset=True)
 
     new_name = provided.get("name")
@@ -159,6 +162,7 @@ def update_segment(
 
 def remove_segment(db: Session, campaign: Campaign, segment: AudienceSegment) -> None:
     """Delete a segment and record its removal event in the same transaction."""
+    assert_campaign_mutable(campaign)
     name = segment.name
     segment_id = segment.id
 

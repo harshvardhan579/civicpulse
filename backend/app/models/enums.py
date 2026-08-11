@@ -74,6 +74,27 @@ class VariantReviewStatus(StrEnum):
     REJECTED = "rejected"
 
 
+class CampaignProtection(StrEnum):
+    """How a campaign and everything beneath it may be changed.
+
+    Set on the campaign — the root of the aggregate — so the whole graph
+    inherits one answer instead of every child table carrying its own flag.
+
+    ``NONE`` is the default and the only value existing rows can have: an
+    ordinary record, fully mutable, never a cleanup candidate. The two other
+    values are *positive* markers written deliberately, which is what keeps
+    "temporary" from meaning "anything not protected" — an ordinary local
+    record is neither protected nor disposable.
+    """
+
+    NONE = "none"
+    SHOWCASE = "showcase"
+    """Seeded portfolio data. Readable by everyone, mutable by nobody."""
+
+    VISITOR = "visitor"
+    """Created by a public-demo visitor. Quota-limited and safe to clean up."""
+
+
 class SurveyDatasetStatus(StrEnum):
     """Analysis lifecycle of one imported survey dataset.
 

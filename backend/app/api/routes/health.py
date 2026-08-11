@@ -27,11 +27,20 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 class HealthResponse(BaseModel):
-    """Liveness payload."""
+    """Liveness payload.
+
+    Carries the public-demo flag because every screen already polls this
+    endpoint for the connection indicator — the banner needs no request of its
+    own. It is a deployment mode, not a secret.
+    """
 
     status: Literal["ok"] = "ok"
     service: str = Field(examples=["civicpulse-api"])
     version: str = Field(examples=["0.1.0"])
+    public_demo_mode: bool = Field(
+        default=False,
+        description="True when this deployment is the unauthenticated public demo.",
+    )
 
 
 class ReadinessResponse(BaseModel):
@@ -67,6 +76,7 @@ def health(settings: SettingsDep) -> HealthResponse:
         status="ok",
         service=settings.service_name,
         version=settings.app_version,
+        public_demo_mode=settings.public_demo_mode,
     )
 
 

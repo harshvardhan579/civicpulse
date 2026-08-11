@@ -6,12 +6,33 @@
  * Components never call `fetch` directly.
  */
 
-const DEFAULT_BASE_URL = 'http://localhost:8000'
+const DEVELOPMENT_BASE_URL = 'http://localhost:8000'
+
+/**
+ * Resolve the API base URL, failing loudly rather than silently wrong.
+ *
+ * `VITE_API_BASE_URL` is inlined by Vite at **build** time, so a production
+ * bundle carries whatever value was present when it was built; setting the
+ * variable on the running container changes nothing. A production build that
+ * fell back to localhost would deploy successfully and then fail for every
+ * visitor, with devtools showing requests to their own machine — so
+ * production has no fallback at all.
+ */
+function resolveBaseUrl() {
+  const configured = import.meta.env.VITE_API_BASE_URL?.trim()
+  if (configured) return configured.replace(/\/+$/, '')
+
+  if (import.meta.env.PROD) {
+    throw new Error(
+      'VITE_API_BASE_URL was not set when this bundle was built. ' +
+        'A production build must be given the deployed API origin at build time.',
+    )
+  }
+  return DEVELOPMENT_BASE_URL
+}
 
 /** Base URL of the API as seen from the browser (trailing slashes removed). */
-export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || DEFAULT_BASE_URL
-).replace(/\/+$/, '')
+export const API_BASE_URL = resolveBaseUrl()
 
 /**
  * Error raised for transport failures and non-2xx responses.

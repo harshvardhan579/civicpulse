@@ -42,6 +42,7 @@ from app.models.message_run import MessageRun
 from app.models.message_variant import MessageVariant
 from app.schemas.message_run import MessageRunCreate
 from app.services.activity import record_event
+from app.services.protection import assert_campaign_id_mutable, assert_campaign_mutable
 
 logger = logging.getLogger(__name__)
 
@@ -373,6 +374,8 @@ def create_run(
     envelope rather than rebuild one from rows that may have been edited since.
     A fresh run leaves it ``None`` and builds from live campaign data.
     """
+    assert_campaign_mutable(campaign)
+
     if snapshot is None:
         segments = _resolve_segments(db, campaign, payload.segment_ids)
         snapshot = build_snapshot(campaign, segments, payload)
@@ -458,6 +461,10 @@ def prepare_retry(
     source = db.scalar(select(MessageRun).where(MessageRun.id == run_id).with_for_update())
     if source is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Message run not found.")
+
+    # Checked here as well as in create_run: prepare_retry writes to the source
+    # row (an `interrupted` transition) before create_run is ever reached.
+    assert_campaign_id_mutable(db, source.campaign_id)
 
     stale_source: MessageRun | None = None
     if source.status is MessageRunStatus.RUNNING:

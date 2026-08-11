@@ -10,6 +10,7 @@ from __future__ import annotations
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated
+from urllib.parse import urlparse
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -93,6 +94,96 @@ class Settings(BaseSettings):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
 
+    @field_validator("cors_origins")
+    @classmethod
+    def _reject_unusable_origins(cls, value: list[str]) -> list[str]:
+        """A misconfigured origin must fail at startup, not silently at runtime.
+
+        A browser sends `Origin: scheme://host[:port]` and nothing else, so an
+        entry carrying a path or a trailing slash can never match and would
+        present as an unexplained CORS failure in production.
+        """
+        for origin in value:
+            if origin == "*":
+                # Permitted by the spec only without credentials, which is our
+                # case — but a public deployment should still name its origins.
+                continue
+            parsed = urlparse(origin)
+            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+                raise ValueError(f"CORS_ORIGINS entry {origin!r} is not a scheme://host origin.")
+            if parsed.path or parsed.query or parsed.fragment:
+                raise ValueError(
+                    f"CORS_ORIGINS entry {origin!r} must have no path, query, or fragment."
+                )
+        return value
+
+    # --- Trusted hosts ---------------------------------------------------
+    trusted_hosts: Annotated[list[str], NoDecode] = Field(
+        default=["*"],
+        validation_alias="TRUSTED_HOSTS",
+        description=(
+            "Comma-separated Host header allowlist. '*' (the local default) disables "
+            "the check; a public deployment should name its domains."
+        ),
+    )
+
+    @field_validator("trusted_hosts", mode="before")
+    @classmethod
+    def _split_trusted_hosts(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [host.strip() for host in value.split(",") if host.strip()]
+        return value
+
+    # --- Public demo (Phase 4) -------------------------------------------
+    public_demo_mode: bool = Field(
+        default=False,
+        validation_alias="PUBLIC_DEMO_MODE",
+        description=(
+            "Unauthenticated public deployment. Refuses to start unless both AI "
+            "providers are the deterministic fakes, protects showcase records, "
+            "and applies rate limits and stored-data quotas."
+        ),
+    )
+    public_demo_rate_limit_per_minute: int = Field(
+        default=30,
+        ge=1,
+        le=1000,
+        validation_alias="PUBLIC_DEMO_RATE_LIMIT_PER_MINUTE",
+        description="Mutating requests allowed per client per rolling minute.",
+    )
+    public_demo_expensive_limit_per_hour: int = Field(
+        default=20,
+        ge=1,
+        le=1000,
+        validation_alias="PUBLIC_DEMO_EXPENSIVE_LIMIT_PER_HOUR",
+        description="Generation, analysis, and import requests per client per hour.",
+    )
+    public_demo_max_visitor_campaigns: int = Field(
+        default=25,
+        ge=1,
+        le=10_000,
+        validation_alias="PUBLIC_DEMO_MAX_VISITOR_CAMPAIGNS",
+        description="Stored visitor-created campaigns before creation is refused.",
+    )
+    trusted_proxy_hops: int = Field(
+        default=0,
+        ge=0,
+        le=10,
+        validation_alias="TRUSTED_PROXY_HOPS",
+        description=(
+            "How many proxies sit in front of this process. 0 (the default) means "
+            "X-Forwarded-For is ignored entirely, because a direct client controls it. "
+            "Behind Railway's edge this is 1."
+        ),
+    )
+    public_demo_visitor_retention_hours: int = Field(
+        default=24,
+        ge=1,
+        le=24 * 30,
+        validation_alias="PUBLIC_DEMO_VISITOR_RETENTION_HOURS",
+        description="Age after which visitor-created records may be cleaned up.",
+    )
+
     # --- Message Studio (Phase 2) ----------------------------------------
     llm_provider: LLMProvider = Field(
         default=LLMProvider.DISABLED,
@@ -162,6 +253,50 @@ class Settings(BaseSettings):
         if self.llm_provider is LLMProvider.OPENAI:
             return bool(self.openai_api_key.strip()) and bool(self.llm_model.strip())
         return False
+
+
+class PublicDemoConfigurationError(RuntimeError):
+    """Public-demo mode was requested with configuration that is not safe to serve.
+
+    Raised at startup, before the application binds a port. The message names
+    the offending *setting*, never a value — the only settings involved are
+    provider names, but the rule is worth keeping unconditional.
+    """
+
+
+def assert_public_demo_is_safe(settings: Settings) -> None:
+    """Fail closed unless a public deployment is provably free of hosted models.
+
+    Public demo mode means an unauthenticated internet visitor can trigger
+    every workflow in the product. The only acceptable configuration is one
+    where doing so cannot spend money or send text to a third party, so both
+    providers must be the deterministic fakes — `disabled` is rejected too,
+    because a demo where the features are switched off is not a demo.
+
+    Called from application startup rather than from a validator so that
+    importing `Settings` (as tests and tooling do) never raises.
+    """
+    if not settings.public_demo_mode:
+        return
+
+    problems: list[str] = []
+    if settings.llm_provider is not LLMProvider.FAKE:
+        problems.append(
+            "LLM_PROVIDER must be 'fake' in public demo mode "
+            f"(it is '{settings.llm_provider.value}')"
+        )
+    if settings.survey_analyzer_provider is not SurveyAnalyzerProvider.FAKE:
+        problems.append(
+            "SURVEY_ANALYZER_PROVIDER must be 'fake' in public demo mode "
+            f"(it is '{settings.survey_analyzer_provider.value}')"
+        )
+    if "*" in settings.cors_origins:
+        problems.append("CORS_ORIGINS must name explicit origins in public demo mode, not '*'")
+
+    if problems:
+        raise PublicDemoConfigurationError(
+            "Refusing to start in public demo mode: " + "; ".join(problems)
+        )
 
 
 @lru_cache

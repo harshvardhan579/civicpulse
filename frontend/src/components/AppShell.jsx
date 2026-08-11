@@ -1,3 +1,4 @@
+import { FlaskConical } from 'lucide-react'
 import { Outlet } from 'react-router-dom'
 
 import { useBackendHealth } from '../lib/useBackendHealth'
@@ -17,6 +18,10 @@ import Sidebar from './Sidebar'
  */
 export default function AppShell() {
   const health = useBackendHealth()
+  // Reported by `/health`, which every screen already polls — so the notice
+  // needs no request of its own and cannot disagree with the backend about
+  // which mode is running.
+  const isPublicDemo = health.service?.public_demo_mode === true
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
@@ -29,6 +34,22 @@ export default function AppShell() {
           </p>
           <ConnectionStatus status={health.status} onRetry={health.refresh} />
         </header>
+
+        {isPublicDemo ? (
+          <div
+            role="note"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-accent/20 bg-accent-soft px-5 py-2 text-xs leading-relaxed text-ink-soft sm:px-8"
+          >
+            <FlaskConical size={13} className="shrink-0 text-accent" aria-hidden="true" />
+            <span>
+              <strong className="font-medium text-ink">Synthetic demo.</strong> All data is
+              fictional, and every AI result you see is{' '}
+              <strong className="font-medium text-ink">deterministic demo output</strong> — no
+              hosted model is called. The showcase campaign is read-only; create your own to try
+              everything.
+            </span>
+          </div>
+        ) : null}
 
         <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-8 sm:px-8">
           <Outlet context={health} />

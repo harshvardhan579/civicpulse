@@ -22,7 +22,7 @@ RUN mkdir -p app \
     # pulls the entire CUDA stack — roughly 3.5 GB of nvidia-*/triton packages
     # that cannot run on a CPU-only container and quadruple the image.
     && pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.9,<3.0" \
-    && pip install -e ".[dev]"
+    && pip install -e ".[dev,local-analyzer]"
 
 COPY . .
 RUN chmod +x entrypoint.sh

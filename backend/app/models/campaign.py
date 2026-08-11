@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, uuid_pk
-from app.models.enums import CampaignStatus
+from app.models.enums import CampaignProtection, CampaignStatus
 
 
 class Campaign(Base, TimestampMixin):
@@ -51,6 +51,22 @@ class Campaign(Base, TimestampMixin):
     )
     is_synthetic: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    protection: Mapped[CampaignProtection] = mapped_column(
+        SAEnum(
+            CampaignProtection,
+            name="campaign_protection",
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+        default=CampaignProtection.NONE,
+        server_default=CampaignProtection.NONE.value,
+        index=True,
+        doc=(
+            "Root-of-aggregate mutability. Every existing row is 'none' — an "
+            "ordinary record that is neither protected nor disposable. See "
+            "app.services.protection for the single place this is enforced."
+        ),
     )
 
     segments: Mapped[list[AudienceSegment]] = relationship(  # noqa: F821

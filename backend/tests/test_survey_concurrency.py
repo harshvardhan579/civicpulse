@@ -270,17 +270,17 @@ class TestMigrationGraph:
         container entrypoint would fail on start."""
         assert len(self.scripts().get_heads()) == 1
 
-    def test_the_deletion_revision_is_the_head_and_follows_the_survey_schema(self) -> None:
+    def test_the_protection_revision_is_the_head_and_follows_the_deletion_event(self) -> None:
         scripts = self.scripts()
         head = scripts.get_current_head()
-        assert head == "e5f6a7b8c9d0"
-        assert scripts.get_revision(head).down_revision == "d4e5f6a7b8c9"
+        assert head == "f6a7b8c9d0e1"
+        assert scripts.get_revision(head).down_revision == "e5f6a7b8c9d0"
 
     def test_the_history_is_a_single_unbroken_chain(self) -> None:
         """No branch points, no orphans: every revision except the first has
         exactly one parent, and no parent is claimed twice."""
         revisions = list(self.scripts().walk_revisions())
-        assert len(revisions) == 7
+        assert len(revisions) == 8
 
         parents = [r.down_revision for r in revisions if r.down_revision is not None]
         assert len(parents) == len(set(parents)), "a revision is claimed by two children"

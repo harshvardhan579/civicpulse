@@ -34,6 +34,7 @@ from app.models.survey_dataset import SurveyDataset
 from app.models.survey_response import SurveyResponse
 from app.schemas.survey import SentimentBreakdown
 from app.services.activity import record_event
+from app.services.protection import assert_campaign_id_mutable, assert_campaign_mutable
 from app.survey.analyzer import (
     ANALYSIS_VERSION,
     AnalyzerError,
@@ -71,6 +72,7 @@ def import_dataset(
     never cost a validated upload, and separating the two means a dataset can
     be re-analysed without re-uploading.
     """
+    assert_campaign_mutable(campaign)
     try:
         rows = parse_survey_csv(raw)
     except CsvImportError as exc:
@@ -131,6 +133,8 @@ def _begin_analysis(db: Session, dataset_id: uuid.UUID) -> SurveyDataset:
     )
     if dataset is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Survey dataset not found.")
+
+    assert_campaign_id_mutable(db, dataset.campaign_id)
 
     if dataset.status is SurveyDatasetStatus.RUNNING:
         raise HTTPException(status.HTTP_409_CONFLICT, ANALYSIS_IN_PROGRESS_MESSAGE)
@@ -306,15 +310,18 @@ def analyze_dataset(
 # --- deletion ---------------------------------------------------------------
 
 
-def assert_deletable(dataset: SurveyDataset) -> None:
+def assert_deletable(db: Session, dataset: SurveyDataset) -> None:
     """The single place that decides whether a dataset may be removed.
 
-    Separated from :func:`delete_dataset` so every future rule lands here
-    rather than being duplicated across the route, the service, and whatever
-    calls it next. Phase 4's protection for public-demo showcase records is
-    intended to be one more check in this function — nothing in this phase
-    fabricates a protected status, because no record has one yet.
+    Separated from :func:`delete_dataset` so every rule lands here rather than
+    being duplicated across the route, the service, and whatever calls it next.
+    Phase 4 added the showcase check here, as planned, rather than as a second
+    code path.
+
+    Order matters: protection is checked before state, so a showcase dataset
+    reports "read-only" rather than "currently being analysed".
     """
+    assert_campaign_id_mutable(db, dataset.campaign_id)
     if dataset.status is SurveyDatasetStatus.RUNNING:
         raise HTTPException(status.HTTP_409_CONFLICT, DELETE_WHILE_RUNNING_MESSAGE)
 
@@ -343,7 +350,7 @@ def delete_dataset(db: Session, dataset_id: uuid.UUID) -> None:
     if dataset is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Survey dataset not found.")
 
-    assert_deletable(dataset)
+    assert_deletable(db, dataset)
 
     name = dataset.name
     campaign_id = dataset.campaign_id

@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.models.enums import CampaignStatus
+from app.models.enums import CampaignProtection, CampaignStatus
 from app.schemas.audience_segment import AudienceSegmentCreate, AudienceSegmentResponse
 from app.schemas.common import dedupe_preserving_order
 
@@ -124,6 +124,14 @@ class CampaignSummary(BaseModel):
     jurisdiction: str
     status: CampaignStatus
     is_synthetic: bool
+    protection: CampaignProtection = Field(
+        default=CampaignProtection.NONE,
+        description=(
+            "Read-only status of this campaign and everything beneath it. "
+            "'showcase' records reject every mutation with a 403; the UI uses "
+            "this to explain that rather than letting a control fail on click."
+        ),
+    )
     segment_count: int
     created_at: datetime
     updated_at: datetime

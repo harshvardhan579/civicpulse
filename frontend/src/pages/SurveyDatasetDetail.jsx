@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { ArrowLeft, FileText, Play, RotateCcw, ShieldCheck } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { ArrowLeft, FileText, Play, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import Chip from '../components/Chip'
+import ConfirmDialog from '../components/ConfirmDialog'
 import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
 import LoadingState from '../components/LoadingState'
@@ -35,12 +36,14 @@ function Metric({ label, value, hint }) {
 
 export default function SurveyDatasetDetail() {
   const { datasetId } = useParams()
+  const navigate = useNavigate()
 
   const [filter, setFilter] = useState('')
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [savingId, setSavingId] = useState(null)
   const [actionError, setActionError] = useState(null)
   const [isAnalyzing, setIsAnalyzing] = useState(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   const dataset = useApiResource(`survey:dataset:${datasetId}`, (signal) =>
     api.getSurveyDataset(datasetId, { signal }),
@@ -92,6 +95,19 @@ export default function SurveyDatasetDetail() {
   // previous data across a refresh, so a refetch after a correction updates in
   // place instead of replacing the whole view with a spinner and throwing away
   // the reader's scroll position mid-review.
+  async function handleDelete() {
+    // No local `isDeleting` guard: ConfirmDialog already refuses a second
+    // click while one is in flight, and duplicating the guard here would put
+    // the same rule in two places. The error is rethrown so the dialog can
+    // show it — navigating away on failure would report a success that did
+    // not happen.
+    await api.deleteSurveyDataset(datasetId)
+    setConfirmingDelete(false)
+    // Back to the list this dataset belonged to, scoped to its campaign.
+    // `replace` so Back does not return to a page that no longer exists.
+    navigate(`/surveys?campaign=${data.campaign_id}`, { replace: true })
+  }
+
   if (dataset.status === 'loading' && !data) return <LoadingState label="Loading dataset…" />
   if (dataset.status === 'error') {
     return <ErrorState message={dataset.error} onRetry={dataset.refresh} />
@@ -141,6 +157,16 @@ export default function SurveyDatasetDetail() {
           <Chip tone={status.tone} icon={StatusIcon}>
             {status.label}
           </Chip>
+          {/* Destructive, so it is an outline that only turns cautionary on
+              hover — discoverable without competing with the primary action. */}
+          <button
+            type="button"
+            onClick={() => setConfirmingDelete(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-1.5 text-sm font-medium text-ink-soft transition-colors hover:border-caution/40 hover:text-caution"
+          >
+            <Trash2 size={14} aria-hidden="true" />
+            Delete dataset
+          </button>
         </div>
       </div>
 
@@ -387,6 +413,17 @@ export default function SurveyDatasetDetail() {
             )}
           </section>
         </>
+      ) : null}
+
+      {confirmingDelete ? (
+        <ConfirmDialog
+          open
+          title={`Delete “${data.name}”?`}
+          description="This permanently removes the imported responses, analysis results, and human corrections."
+          confirmLabel="Delete dataset"
+          onConfirm={handleDelete}
+          onCancel={() => setConfirmingDelete(false)}
+        />
       ) : null}
 
       {data.status === 'pending' || data.status === 'failed' ? (

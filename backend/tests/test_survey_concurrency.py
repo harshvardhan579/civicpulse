@@ -23,7 +23,9 @@ from app.models.survey_dataset import SurveyDataset
 from app.services.survey_datasets import (
     ALREADY_ANALYZED_MESSAGE,
     ANALYSIS_IN_PROGRESS_MESSAGE,
+    DELETE_WHILE_RUNNING_MESSAGE,
     _begin_analysis,
+    delete_dataset,
 )
 
 BACKEND_ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
@@ -188,6 +190,72 @@ class TestConcurrentAnalysisProtection:
             session.close()
 
 
+class TestDeleteAnalyzeRace:
+    """A delete and an analysis must not interleave.
+
+    Both take `SELECT ... FOR UPDATE` on the dataset before deciding anything,
+    so whichever acquires the lock first commits its outcome and the other sees
+    that committed state — a 404 if the delete won, a 409 if the analysis did.
+    Neither can act on a stale read.
+    """
+
+    def test_delete_waits_on_a_conflicting_row_lock(
+        self, engine: Engine, committed_dataset: uuid.UUID
+    ) -> None:
+        """Fails if `with_for_update()` is dropped from the delete: a plain
+        SELECT reads straight past another transaction's row lock."""
+        holder = Session(bind=engine)
+        contender = Session(bind=engine)
+        try:
+            holder.execute(
+                text("SELECT id FROM survey_datasets WHERE id = :id FOR UPDATE"),
+                {"id": committed_dataset},
+            )  # left uncommitted, so the lock is still held below
+
+            contender.execute(text("SET LOCAL lock_timeout = '500ms'"))
+            with pytest.raises(OperationalError) as raised:
+                delete_dataset(contender, committed_dataset)
+            assert "lock timeout" in str(raised.value).lower()
+        finally:
+            contender.rollback()
+            contender.close()
+            holder.rollback()
+            holder.close()
+
+    def test_an_analysis_that_won_the_race_blocks_the_delete(
+        self, engine: Engine, committed_dataset: uuid.UUID
+    ) -> None:
+        first = Session(bind=engine)
+        second = Session(bind=engine)
+        try:
+            _begin_analysis(first, committed_dataset)  # commits `running`
+
+            with pytest.raises(HTTPException) as raised:
+                delete_dataset(second, committed_dataset)
+            assert raised.value.status_code == 409
+            assert raised.value.detail == DELETE_WHILE_RUNNING_MESSAGE
+        finally:
+            second.rollback()
+            second.close()
+            first.close()
+
+    def test_a_delete_that_won_the_race_leaves_a_404_for_the_analysis(
+        self, engine: Engine, committed_dataset: uuid.UUID
+    ) -> None:
+        first = Session(bind=engine)
+        second = Session(bind=engine)
+        try:
+            delete_dataset(first, committed_dataset)  # commits the deletion
+
+            with pytest.raises(HTTPException) as raised:
+                _begin_analysis(second, committed_dataset)
+            assert raised.value.status_code == 404
+        finally:
+            second.rollback()
+            second.close()
+            first.close()
+
+
 class TestMigrationGraph:
     """Alembic's script directory only — no database is touched."""
 
@@ -202,17 +270,17 @@ class TestMigrationGraph:
         container entrypoint would fail on start."""
         assert len(self.scripts().get_heads()) == 1
 
-    def test_the_survey_revision_is_the_head_and_follows_phase_2(self) -> None:
+    def test_the_deletion_revision_is_the_head_and_follows_the_survey_schema(self) -> None:
         scripts = self.scripts()
         head = scripts.get_current_head()
-        assert head == "d4e5f6a7b8c9"
-        assert scripts.get_revision(head).down_revision == "c3d4e5f6a7b8"
+        assert head == "e5f6a7b8c9d0"
+        assert scripts.get_revision(head).down_revision == "d4e5f6a7b8c9"
 
     def test_the_history_is_a_single_unbroken_chain(self) -> None:
         """No branch points, no orphans: every revision except the first has
         exactly one parent, and no parent is claimed twice."""
         revisions = list(self.scripts().walk_revisions())
-        assert len(revisions) == 6
+        assert len(revisions) == 7
 
         parents = [r.down_revision for r in revisions if r.down_revision is not None]
         assert len(parents) == len(set(parents)), "a revision is claimed by two children"

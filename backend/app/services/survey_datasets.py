@@ -50,6 +50,9 @@ ALREADY_ANALYZED_MESSAGE = (
     "This dataset has already been analysed. Import it again to re-run the classifier."
 )
 ANALYSIS_IN_PROGRESS_MESSAGE = "This dataset is currently being analysed."
+DELETE_WHILE_RUNNING_MESSAGE = (
+    "This dataset is being analysed and cannot be deleted until that finishes."
+)
 
 
 def _now() -> datetime:
@@ -298,6 +301,81 @@ def analyze_dataset(
     db.commit()
     db.refresh(dataset)
     return dataset
+
+
+# --- deletion ---------------------------------------------------------------
+
+
+def assert_deletable(dataset: SurveyDataset) -> None:
+    """The single place that decides whether a dataset may be removed.
+
+    Separated from :func:`delete_dataset` so every future rule lands here
+    rather than being duplicated across the route, the service, and whatever
+    calls it next. Phase 4's protection for public-demo showcase records is
+    intended to be one more check in this function — nothing in this phase
+    fabricates a protected status, because no record has one yet.
+    """
+    if dataset.status is SurveyDatasetStatus.RUNNING:
+        raise HTTPException(status.HTTP_409_CONFLICT, DELETE_WHILE_RUNNING_MESSAGE)
+
+
+def delete_dataset(db: Session, dataset_id: uuid.UUID) -> None:
+    """Delete one dataset and everything owned exclusively by it.
+
+    The row is locked before the eligibility check, exactly as
+    :func:`_begin_analysis` does, so a delete and an analysis cannot interleave:
+    whichever takes the lock first commits, and the other sees the committed
+    outcome — a `404` if the delete won, a `409` if the analysis did.
+
+    Responses (and with them every model label, confidence, and human
+    correction, which are columns on those rows) go via ``ON DELETE CASCADE``
+    plus the ORM's ``delete-orphan``. The campaign is untouched: the cascade
+    runs from campaign to dataset, never the other way.
+
+    One activity event is retained. It keeps its ``campaign_id`` — unlike a
+    campaign deletion, the campaign still exists and the event should still
+    link to it — and records the dataset name and counts only, never response
+    text.
+    """
+    dataset = db.scalar(
+        select(SurveyDataset).where(SurveyDataset.id == dataset_id).with_for_update()
+    )
+    if dataset is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Survey dataset not found.")
+
+    assert_deletable(dataset)
+
+    name = dataset.name
+    campaign_id = dataset.campaign_id
+    response_count = dataset.response_count
+    corrected = (
+        db.scalar(
+            select(func.count())
+            .select_from(SurveyResponse)
+            .where(
+                SurveyResponse.dataset_id == dataset.id,
+                SurveyResponse.human_sentiment.is_not(None),
+            )
+        )
+        or 0
+    )
+
+    db.delete(dataset)
+    db.flush()
+
+    record_event(
+        db,
+        campaign_id=campaign_id,
+        event_type=ActivityEventType.SURVEY_DATASET_DELETED,
+        entity_type=EntityType.SURVEY_DATASET,
+        entity_id=dataset_id,
+        title="Survey dataset deleted",
+        description=(
+            f"Deleted synthetic survey dataset '{name}' with {response_count} response(s) "
+            f"and {corrected} human correction(s)."
+        ),
+    )
+    db.commit()
 
 
 # --- reads and aggregation --------------------------------------------------

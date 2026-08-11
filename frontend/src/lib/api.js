@@ -201,6 +201,8 @@ export const api = {
   },
   getSurveyDataset: (datasetId, options) =>
     get(`/api/v1/survey-datasets/${datasetId}`, null, options),
+  deleteSurveyDataset: (datasetId) =>
+    request(`/api/v1/survey-datasets/${datasetId}`, { method: 'DELETE' }),
   listSurveyResponses: (datasetId, { sentiment, signal } = {}) =>
     get(`/api/v1/survey-datasets/${datasetId}/responses`, { sentiment }, { signal }),
   analyzeSurveyDataset: (datasetId) =>

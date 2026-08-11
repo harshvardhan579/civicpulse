@@ -42,7 +42,7 @@ docker compose exec backend python -m app.scripts.generate_qa_fixtures
 ```
 
 They land in `backend/artifacts/manual-qa/` — an ignored directory — with a
-`manifest.json`. See [§13](#13-csv-fixture-manifest).
+`manifest.json`. See [§14](#14-csv-fixture-manifest).
 
 Open **http://localhost:5173**.
 
@@ -364,7 +364,96 @@ corrected response filters under the human's label, matching
 
 ---
 
-## 13. CSV fixture manifest
+## 13. Deleting a dataset
+
+Deletion is **permanent**. It removes the imported responses, their model
+results, and any human corrections. It does **not** remove the campaign, its
+other datasets, its audience segments, or any Message Studio work.
+
+**Steps.** Open a dataset → **Delete dataset** (top right, beside the status
+chip) → read the confirmation → **Cancel** → reopen → **Delete dataset**.
+
+**Expected confirmation.**
+
+> **Delete “{dataset name}”?**
+> This permanently removes the imported responses, analysis results, and human
+> corrections.
+> ⚠ This action cannot be undone.
+> [ Cancel ] [ Delete dataset ]
+
+**Underneath.** `DELETE /api/v1/survey-datasets/{id}` → `204 No Content`. One
+transaction: the dataset row goes, its responses follow by `ON DELETE CASCADE`,
+and a single `survey_dataset.deleted` activity event is written recording the
+name and counts — never response text.
+
+**Demonstrates.** A destructive action with a real confirmation, an atomic
+transaction, and a scope that stops exactly at the dataset boundary.
+
+> *"The cascade runs campaign → dataset → responses, never upward. Labels,
+> confidences, and corrections are columns on the response rows, so they go
+> with them. There is no way for this to reach a campaign or a sibling."*
+
+### Checks
+
+| # | Check | Steps | Expected |
+| - | ----- | ----- | -------- |
+| 1 | Opening is safe | Open the dialog, watch the list behind it | Nothing is deleted; the dataset is still there |
+| 2 | Cancel | Press **Cancel** | Dialog closes, no request sent, dataset intact |
+| 3 | Escape | Reopen, press **Escape** | Same as Cancel |
+| 4 | Pending dataset | Import without analysing, delete it | Succeeds — a dataset need not be analysed to be removable |
+| 5 | Completed dataset | Analyse, then delete | Succeeds |
+| 6 | After a correction | Correct a response, then delete | Succeeds; the correction goes with its row |
+| 7 | Navigation | Confirm deletion | Lands on `/surveys?campaign=<id>` — the list this dataset belonged to |
+| 8 | Gone from the list | Look at the list | The dataset is absent |
+| 9 | Persistence | Reload | Still absent |
+| 10 | Direct URL | Visit the deleted dataset's URL | *Survey dataset not found.* with a **Retry** — not a crash |
+| 11 | Sibling intact | Open another dataset in the same campaign | Unchanged: same status, counts, and distributions |
+| 12 | Campaign intact | Open the campaign | Present, with its segments and Message Studio runs |
+| 13 | Audit trail | Open **Activity** | A **Survey dataset deleted** event naming the dataset and its counts, and no response text |
+| 14 | Duplicate clicks | Click **Delete dataset** in the dialog three times fast | The button reads *Deleting…* and is disabled; exactly one request is sent |
+| 15 | Keyboard | Tab to the trigger, Enter, then Tab round the dialog | Focus starts on **Cancel**, stays trapped, ✕ reachable, Escape closes |
+| 16 | Mobile | Repeat at 390 × 844 | Trigger and both dialog buttons visible; no horizontal scrolling |
+
+### Failure behaviour
+
+Stop the backend (`docker compose stop backend`), then confirm a deletion.
+
+**Expected.** The dialog stays open with *The CivicPulse API could not be
+reached.*, you remain on the dataset page, and nothing navigates. Start the
+backend again and retry from the same dialog — it succeeds.
+
+> *"Navigating on failure would report a success that did not happen. The
+> handler only navigates after the request resolves, and rethrows otherwise so
+> the dialog can show the error."*
+
+### While an analysis is running
+
+A dataset being analysed cannot be deleted: the API answers `409` with *This
+dataset is being analysed and cannot be deleted until that finishes.* Under the
+deterministic analyzer this state is too brief to catch by hand — it is covered
+by backend tests that hold the row lock deliberately.
+
+> *"Delete and analyse both take `SELECT … FOR UPDATE` on the dataset before
+> deciding anything, so whichever commits first wins and the other sees the
+> committed outcome — a 404 if the delete won, a 409 if the analysis did."*
+
+### Historical records — do not delete these
+
+Two records cannot be recreated without a paid call or a ~500 MB model
+download:
+
+- the RoBERTa datasets on *Fictional Safe Routes to School Initiative — Cedar
+  Hollow* (`42688494-…` and `9a11bace-…`);
+- the OpenAI Message Studio run `3b7bf7f9-…` on the same campaign.
+
+Nothing in the product protects them yet — the deletion rule lives in one
+function (`assert_deletable`), and **Phase 4 is expected to add public-demo
+seed protection there**, as one more check rather than a second code path. For
+now, treat them as manually protected: delete only datasets you created.
+
+---
+
+## 14. CSV fixture manifest
 
 Regenerate with
 `docker compose exec backend python -m app.scripts.generate_qa_fixtures`.
@@ -389,7 +478,7 @@ Distributions are positive / neutral / negative. They are produced by running
 the real `FakeSentimentAnalyzer`, and every file is validated through the real
 `parse_survey_csv`, so the manifest cannot drift from the application.
 
-### 13a. 30 responses — the display boundary
+### 14a. 30 responses — the display boundary
 
 Import `valid-30-mixed.csv` and analyse it.
 
@@ -403,7 +492,7 @@ and a **Show 5 more of 30** button; the header still reads *Showing 25 of 30 ·
 > makes returning them all acceptable. The UI limits what it renders and always
 > states the real number."*
 
-### 13b. 200 responses — the maximum
+### 14b. 200 responses — the maximum
 
 Import `valid-200-boundary.csv` and analyse it.
 
@@ -412,7 +501,7 @@ under a second under the fake analyzer. `Show 25 more of 200` pages through.
 
 **Demonstrates.** The documented ceiling is real and exercised, not aspirational.
 
-### 13c. Invalid files
+### 14c. Invalid files
 
 Try each invalid fixture through the import dialog.
 
@@ -430,7 +519,7 @@ structure only.
 
 ---
 
-## 14. Loading, not-found, and offline behaviour
+## 15. Loading, not-found, and offline behaviour
 
 | Check | Steps | Expected |
 | ----- | ----- | -------- |
@@ -450,7 +539,7 @@ Remember to `docker compose start backend` before continuing.
 
 ---
 
-## 15. Responsive and keyboard checks
+## 16. Responsive and keyboard checks
 
 **Widths.** 1440 × 900, 1024 × 768, 390 × 844. On each, visit `/surveys` and a
 completed dataset.
@@ -477,7 +566,7 @@ but never steals focus, Escape closes, and focus returns to **Import CSV**.
 
 ---
 
-## 16. Privacy checks
+## 17. Privacy checks
 
 | Check | How | Expected |
 | ----- | --- | -------- |
@@ -496,7 +585,7 @@ but never steals focus, Escape closes, and focus returns to **Import CSV**.
 
 ---
 
-## 17. Finish: restore and verify
+## 18. Finish: restore and verify
 
 ```bash
 curl -sS localhost:8000/api/v1/message-studio/config | grep -o '"provider":"[a-z]*"'   # fake

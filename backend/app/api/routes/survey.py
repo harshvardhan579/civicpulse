@@ -141,6 +141,25 @@ def get_survey_dataset(dataset_id: DatasetId, db: SessionDep) -> SurveyDatasetDe
     return _to_detail(survey_datasets.get_dataset_or_404(db, dataset_id))
 
 
+@datasets_router.delete(
+    "/{dataset_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a survey dataset and its imported responses",
+    responses={
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse},
+        status.HTTP_409_CONFLICT: {"model": ErrorResponse},
+    },
+)
+def delete_survey_dataset(dataset_id: DatasetId, db: SessionDep) -> None:
+    """Permanently remove one dataset, its responses, results, and corrections.
+
+    The campaign and every other dataset it owns are untouched — the cascade
+    runs from campaign to dataset, never the reverse. Refused with `409` while
+    an analysis is running.
+    """
+    survey_datasets.delete_dataset(db, dataset_id)
+
+
 @datasets_router.get(
     "/{dataset_id}/responses",
     response_model=list[SurveyResponseResponse],

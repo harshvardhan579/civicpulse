@@ -139,6 +139,7 @@ class ActivityEventType(StrEnum):
     SURVEY_ANALYSIS_SUCCEEDED = "survey_dataset.analysis_succeeded"
     SURVEY_ANALYSIS_FAILED = "survey_dataset.analysis_failed"
     SURVEY_RESPONSE_CORRECTED = "survey_response.corrected"
+    SURVEY_DATASET_DELETED = "survey_dataset.deleted"
 
 
 PHASE_2_EVENT_TYPES: frozenset[ActivityEventType] = frozenset(
@@ -167,6 +168,17 @@ PHASE_3_EVENT_TYPES: frozenset[ActivityEventType] = frozenset(
     }
 )
 """Values added by Phase 3, referenced by the survey migration's downgrade."""
+
+PHASE_3D_EVENT_TYPES: frozenset[ActivityEventType] = frozenset(
+    {ActivityEventType.SURVEY_DATASET_DELETED}
+)
+"""Values added by the dataset-deletion revision, referenced by its downgrade.
+
+Deliberately separate from ``PHASE_3_EVENT_TYPES``: that set describes exactly
+what migration 0006 added, and its downgrade recreates the enum without those
+values. Folding a later addition into it would make an older migration's
+downgrade silently change meaning.
+"""
 
 PHASE_3_ENTITY_TYPES: frozenset[EntityType] = frozenset(
     {EntityType.SURVEY_DATASET, EntityType.SURVEY_RESPONSE}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -18,7 +18,15 @@ vi.mock('../../lib/api', () => ({
   },
 }))
 
-afterEach(() => vi.resetAllMocks())
+afterEach(async () => {
+  // Flush in-flight effects before clearing mock implementations. A reset that
+  // lands mid-request makes the next call return `undefined`, which surfaces
+  // inside `useApiResource` as "Cannot read properties of undefined (reading
+  // 'then')". It is timing-dependent, so it passed locally for weeks and only
+  // failed on a CI runner.
+  await act(async () => {})
+  vi.resetAllMocks()
+})
 
 function renderRun(runId = 'r1') {
   return render(

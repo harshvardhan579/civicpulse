@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import ImportSurveyDialog from '../../components/ImportSurveyDialog'
@@ -8,7 +8,15 @@ import { CAMPAIGN_LIST, PENDING_DATASET, SURVEY_CONFIG_FAKE } from '../fixtures/
 
 vi.mock('../../lib/api', () => ({ api: { importSurveyDataset: vi.fn() } }))
 
-afterEach(() => vi.resetAllMocks())
+afterEach(async () => {
+  // Flush in-flight effects before clearing mock implementations. A reset that
+  // lands mid-request makes the next call return `undefined`, which surfaces
+  // inside `useApiResource` as "Cannot read properties of undefined (reading
+  // 'then')". It is timing-dependent, so it passed locally for weeks and only
+  // failed on a CI runner.
+  await act(async () => {})
+  vi.resetAllMocks()
+})
 
 const CAMPAIGN = CAMPAIGN_LIST.items[0]
 const NAME = 'QA 30 Response Dataset'

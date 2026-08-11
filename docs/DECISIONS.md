@@ -824,3 +824,21 @@ spelling itself three ways.
 What this still does not do is authenticate anyone. A pool of addresses defeats
 it, and it resets on restart. The bound that actually holds is the
 database-backed visitor quota, which counts stored rows.
+
+### 56. The API schema is withheld in production, and that is not a control
+
+`/docs`, `/redoc` and `/openapi.json` return 404 when `APP_ENV=production`,
+via `openapi_url=None` — both renderers read that schema, so withholding it is
+what closes them, rather than a middleware path blacklist that the next route
+would slip past.
+
+Worth being precise about what this buys, because it is easy to overclaim: the
+API is unauthenticated either way. Hiding the schema removes a browsable index
+of every mutation a stranger can call; it changes nothing about whether those
+mutations succeed. The showcase is protected by `app.services.protection`,
+which does not know or care whether `/docs` is served.
+
+The environment check is deliberately positive — only the exact string
+`production` counts — so a typo in `APP_ENV` cannot enable a production-only
+relaxation by accident. Here the relaxation is harmless, which makes it a good
+place to establish the habit rather than a bad one.

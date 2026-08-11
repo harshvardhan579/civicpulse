@@ -44,9 +44,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "project is fictional and synthetic. No message is ever sent, published, "
             "or represented as real campaign material, and no real voter data is used."
         ),
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        # The deployed API is unauthenticated, so its schema is a map of every
+        # mutation a stranger can call. Publishing that map is not what makes
+        # the API reachable — the protection rules in the service layer are the
+        # thing standing between a visitor and the showcase, and they do not
+        # care whether /docs is served. Hiding it removes a convenience, not a
+        # control, and is worth doing for exactly that much.
+        #
+        # `openapi_url=None` is what actually disables it: both interfaces are
+        # rendered from that schema and 404 without it. The other two are set
+        # anyway so the intent survives someone re-enabling the schema.
+        docs_url=None if settings.is_production else "/docs",
+        redoc_url=None if settings.is_production else "/redoc",
+        openapi_url=None if settings.is_production else "/openapi.json",
     )
 
     # Middleware runs in reverse registration order, so the rate limiter is

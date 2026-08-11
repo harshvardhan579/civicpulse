@@ -1,0 +1,66 @@
+# Local production-style verification ONLY.
+#
+# This is not the Railway deployment — Railway builds each service separately
+# from its own railway.json and provides its own PostgreSQL. This file exists
+# so the production images can be exercised locally against a throwaway
+# database before anything is deployed.
+#
+# Explicitly isolated from normal development:
+#   * its own project name (set with -p on the command line);
+#   * its own named volume, so the development database is untouched;
+#   * host ports 5599/8099/8098, so nothing collides with 5433/8000/5173.
+name: civicpulse-prodtest
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: prodtest
+      POSTGRES_PASSWORD: prodtest_local_only
+      POSTGRES_DB: civicpulse_prodtest
+    ports:
+      - "5599:5432"
+    volumes:
+      # postgres:18 declares its volume at /var/lib/postgresql, not .../data.
+      - prodtest_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prodtest -d civicpulse_prodtest"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://prodtest:prodtest_local_only@postgres:5432/civicpulse_prodtest
+      PUBLIC_DEMO_MODE: "true"
+      LLM_PROVIDER: fake
+      SURVEY_ANALYZER_PROVIDER: fake
+      CORS_ORIGINS: http://localhost:8098
+      TRUSTED_PROXY_HOPS: "1"
+      # Railway assigns PORT; this proves the container honours it rather than
+      # hardcoding 8000.
+      PORT: "8080"
+    ports:
+      - "8099:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+      args:
+        VITE_API_BASE_URL: http://localhost:8099
+    environment:
+      PORT: "8080"
+    ports:
+      - "8098:8080"
+
+volumes:
+  prodtest_pgdata:
+    name: civicpulse_prodtest_pgdata

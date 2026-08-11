@@ -1,0 +1,38 @@
+# CivicPulse frontend — production image.
+#
+# Two stages: Vite builds a static bundle, then Caddy serves it. The
+# development image runs `vite dev`, which must never reach a deployment.
+FROM node:22-slim AS build
+
+ENV CI=true
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci --include=dev
+
+COPY . .
+
+# Vite inlines VITE_* variables at BUILD time. They are not runtime
+# configuration: a built bundle already contains the value, and changing the
+# variable afterwards changes nothing until it is rebuilt. This is why the API
+# base URL must be supplied here, as a build argument, and why nothing secret
+# may ever be passed this way — every VITE_* value is readable in the shipped
+# JavaScript by anyone who opens devtools.
+ARG VITE_API_BASE_URL
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+
+RUN npm run build
+
+
+FROM caddy:2-alpine AS runtime
+
+# Caddy over nginx for one reason: `try_files {path} /index.html` and a $PORT
+# placeholder both work without a templating step or an entrypoint script.
+COPY --from=build /app/dist /srv
+COPY Caddyfile /etc/caddy/Caddyfile
+
+ENV PORT=8080
+EXPOSE 8080
+
+# Caddy handles SIGTERM itself and runs unprivileged in this image.
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

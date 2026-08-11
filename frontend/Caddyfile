@@ -1,0 +1,37 @@
+# Static SPA host for the CivicPulse frontend.
+#
+# {$PORT:8080} takes Railway's assigned port and falls back for a plain
+# `docker run`. Caddy expands environment placeholders natively, so no
+# entrypoint script or template rendering is needed.
+:{$PORT:8080} {
+	root * /srv
+
+	# The application shell answers every unmatched path. Without this, a
+	# browser refresh on /surveys/datasets/<id> asks Caddy for a file that does
+	# not exist and gets a 404 — the classic SPA deployment failure.
+	try_files {path} /index.html
+	file_server
+
+	# Vite fingerprints built assets, so they can be cached hard. index.html
+	# must not be, or a deploy would leave browsers pointing at asset names
+	# that no longer exist.
+	@immutable path /assets/*
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+
+	@shell path /index.html /
+	header @shell Cache-Control "no-cache"
+
+	# A frontend healthcheck target that is not the SPA shell, so a probe
+	# cannot pass merely because the fallback matched everything.
+	respond /healthz 200 {
+		body "ok"
+		close
+	}
+
+	encode gzip zstd
+
+	log {
+		output stdout
+		format console
+	}
+}

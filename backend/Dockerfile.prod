@@ -1,0 +1,60 @@
+# CivicPulse API — production image.
+#
+# Separate from the development Dockerfile on purpose. That one installs dev
+# dependencies, mounts the source, and runs uvicorn with --reload; none of that
+# belongs in a deployed service.
+#
+# torch and transformers are absent by construction: they live in the
+# `local-analyzer` extra, and this image installs the base package only. That
+# is structural rather than a comment — an earlier draft installed `.` while
+# torch was still a base dependency and produced an 8.4 GB image, larger than
+# the development one, because pip pulled the full CUDA stack from PyPI.
+#
+# Selecting `huggingface` in this image therefore fails at import, which is the
+# correct outcome: public demo mode already refuses to start with anything but
+# the deterministic analyzer.
+FROM python:3.12-slim AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+WORKDIR /app
+
+# Dependencies first, from the lockfile-equivalent pyproject, so a source change
+# does not invalidate the dependency layer.
+COPY pyproject.toml ./
+RUN mkdir -p app \
+    && touch app/__init__.py \
+    && pip install --upgrade pip \
+    # Base package only — no [dev] (pytest, ruff) and no [local-analyzer]
+    # (torch, transformers). `--no-deps` is deliberately NOT used: transitive
+    # pins matter.
+    && pip install "." \
+    # Uvicorn's standard extras (uvloop, httptools) are a meaningful throughput
+    # win and add no attack surface beyond the server already in use.
+    && pip install "uvicorn[standard]>=0.30,<1.0"
+
+COPY . .
+
+# Drop privileges. The application writes nothing to disk at runtime — no
+# uploads are persisted, and the analyzer cache is unused in this image.
+RUN useradd --create-home --uid 10001 civicpulse \
+    && chown -R civicpulse:civicpulse /app
+USER civicpulse
+
+# Railway assigns $PORT. The default keeps `docker run` usable without it.
+ENV PORT=8000
+EXPOSE 8000
+
+# `sh -c` so $PORT expands. Exec form without a shell would pass the literal
+# string "$PORT" to uvicorn.
+#
+# No migration step here: Alembic runs once as the Railway pre-deploy command,
+# so N replicas cannot race each other applying the same revision. See
+# railway.backend.json.
+#
+# `exec` replaces the shell, so uvicorn is PID 1 and receives SIGTERM directly
+# for a clean shutdown.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --workers 1 --proxy-headers --forwarded-allow-ips='*'"]

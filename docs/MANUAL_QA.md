@@ -88,12 +88,16 @@ client-side array filtering over a full download.
 **Also check.** Try to set `is_synthetic` through the API:
 
 ```bash
-curl -sS -X POST localhost:8000/api/v1/campaigns \
-  -H 'Content-Type: application/json' -d '{"is_synthetic": false}' | head -c 120
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST localhost:8000/api/v1/campaigns \
+  -H 'Content-Type: application/json' -d '{"is_synthetic": false}'
 ```
 
-Expect `422` — the field is not on any create or update schema, so it is
-rejected rather than silently ignored.
+Expect **`422`**. Conclusive, but read it precisely: the body omits every
+required field, so a 422 is guaranteed either way. What it *does* prove, taken
+with the response body, is that `is_synthetic` is never echoed back as an
+accepted field — it is not on any create or update schema, so it cannot be set
+at all. The stronger proof is the backend test suite, which asserts the field
+is absent from `CampaignCreate` and `CampaignUpdate` directly.
 
 ---
 
@@ -602,6 +606,159 @@ datasets and the historical OpenAI run, and neither can be recreated without a
 paid call or a model download.
 
 ---
+
+---
+
+## 19. Public-demo mode
+
+Everything above runs in ordinary local development. This section covers the
+deployment configuration, which behaves differently on purpose.
+
+### 19.1 Start an isolated public-demo stack
+
+Never use the development database for this — it holds the historical RoBERTa
+datasets and the historical OpenAI run.
+
+```bash
+docker compose -f docker-compose.prod-test.yml up -d --build
+docker compose -f docker-compose.prod-test.yml exec backend alembic upgrade head
+docker compose -f docker-compose.prod-test.yml exec backend python -m app.scripts.seed_public_demo
+```
+
+Frontend `http://localhost:8098`, API `http://localhost:8099`, PostgreSQL on
+5599 — none of which collide with development.
+
+**Verify before testing anything else:**
+
+```bash
+curl -sS localhost:8099/ready                                       # 200
+curl -sS localhost:8099/health          | grep -o '"public_demo_mode":[a-z]*'   # true
+curl -sS localhost:8099/api/v1/message-studio/config | grep -o '"provider":"[a-z]*"'  # fake
+curl -sS localhost:8099/api/v1/survey/config        | grep -o '"provider":"[a-z]*"'  # fake
+```
+
+> Every AI result in this mode is **deterministic demo output**. It is not
+> OpenAI, not BERT, not RoBERTa, and not Hugging Face inference. The message
+> provider is a fixed template generator and the analyzer is keyword matching
+> with a SHA-256 fallback. Nothing here calls a hosted service or loads a model.
+
+**Fail-closed check.** Set `LLM_PROVIDER=openai` in the compose file and
+restart the backend: it must **refuse to start**, logging
+*Refusing to start in public demo mode: LLM_PROVIDER must be 'fake'*. Put it
+back afterwards.
+
+### 19.2 The synthetic demo notice
+
+Every screen carries a banner: *Synthetic demo. All data is fictional, and
+every AI result you see is deterministic demo output — no hosted model is
+called. The showcase campaign is read-only; create your own to try everything.*
+
+It must be absent in ordinary local development.
+
+### 19.3 The protected showcase
+
+Open **Campaigns** → *Fictional Riverside Crossing Safety Initiative*. Every
+check below should hold, and every screen should remain fully readable.
+
+| Screen | Expected |
+| ------ | -------- |
+| Campaign detail | **Showcase · read-only** chip; no Edit, no Delete, no Add segment; segments readable with no per-card edit/remove |
+| Message Studio | *Generating messages is unavailable.* with the explanation; no Generate button |
+| Run trace | Trace, critique, and claim check fully readable; *Reviewing these variants is unavailable.*; no Approve/Reject/Edit |
+| Survey workspace | *Importing is unavailable.*; no Import CSV; dataset list readable |
+| Dataset detail | Analytics and both distributions readable; filters work; *Editing this dataset is unavailable.*; no Delete dataset, no correction buttons, no Clear correction |
+| Activity | Fully readable |
+
+**Demonstrates.** Protection is set once on the campaign — the root of the
+aggregate — so everything beneath inherits it.
+
+> *"The UI hides these controls as a courtesy. The rule lives in one service
+> function, so a direct API call is refused whether or not the button existed."*
+
+### 19.4 Direct API mutation — the check that actually matters
+
+With the showcase id in `$C`:
+
+```bash
+curl -sS -o /dev/null -w 'update  %{http_code}\n' -X PATCH localhost:8099/api/v1/campaigns/$C \
+  -H 'Content-Type: application/json' -d '{"title":"renamed"}'
+curl -sS -o /dev/null -w 'delete  %{http_code}\n' -X DELETE localhost:8099/api/v1/campaigns/$C
+```
+
+Both **403**, with *This is the read-only showcase campaign.* The same applies
+to segment create/update/delete, message generation and retry, variant
+approve/reject/edit, survey import, analysis, correction, correction clearing,
+and dataset deletion.
+
+### 19.5 The visitor workflow
+
+Create your own campaign and confirm every control is back: Edit, Delete, Add
+segment, Generate, Import CSV, corrections, and Delete dataset. Run the full
+survey flow — import, analyse, correct, clear, delete — and confirm the
+showcase is untouched afterwards.
+
+A visitor campaign is marked `visitor` at creation. Confirm with:
+
+```bash
+curl -sS "localhost:8099/api/v1/campaigns?limit=100" | grep -o '"protection":"[a-z]*"' | sort | uniq -c
+```
+
+Expect `showcase` × 1 and `visitor` × however many you made.
+
+### 19.6 Quotas and rate limits
+
+The compose harness raises the limits so a repeated E2E suite is not
+throttled. To see the real behaviour, set
+`PUBLIC_DEMO_RATE_LIMIT_PER_MINUTE=5`, restart the backend, and make six
+mutations: the sixth returns **429** with a `Retry-After` header, while `GET`
+requests keep returning 200. The exact boundary is covered deterministically
+in `backend/tests/test_rate_limit_middleware.py`.
+
+The stored-data quota refuses campaign creation once
+`PUBLIC_DEMO_MAX_VISITOR_CAMPAIGNS` visitor campaigns exist. Showcase and
+ordinary records never consume it.
+
+### 19.7 Cleanup
+
+```bash
+docker compose -f docker-compose.prod-test.yml exec backend \
+  python -m app.scripts.cleanup_public_demo                      # dry run
+docker compose -f docker-compose.prod-test.yml exec backend \
+  python -m app.scripts.cleanup_public_demo --older-than 0 --confirm
+```
+
+The dry run reports and deletes nothing. After the confirmed run, **the
+showcase must still be there** — cleanup is scoped positively to `visitor`
+rows, so showcase and ordinary records are out of reach by construction.
+
+### 19.8 Automated checks
+
+```bash
+scripts/smoke_deployed.sh --frontend http://localhost:8098 --backend http://localhost:8099
+cd frontend && npm run test:e2e:public-demo
+```
+
+26 smoke assertions and 5 browser workflows, covering desktop and 390×844.
+
+### 19.9 Shut down safely
+
+```bash
+docker compose -f docker-compose.prod-test.yml down -v
+docker compose ps                       # development stack still healthy
+```
+
+`-v` removes only `civicpulse_prodtest_pgdata`. The development volume has a
+different name and is never touched.
+
+**Finally, confirm the development database is intact:**
+
+```bash
+docker compose exec postgres psql -U civicpulse -d civicpulse -tA -c \
+  "SELECT count(*) FROM survey_datasets WHERE analyzer_provider='huggingface';
+   SELECT count(*) FROM message_runs WHERE provider='openai';"
+```
+
+Expect **2** and **1** — the historical records, unchanged.
 
 ## What this pass does not prove
 

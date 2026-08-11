@@ -60,3 +60,33 @@ def test_database_url_is_read_from_the_environment(
     settings = Settings()
 
     assert settings.database_url == ("postgresql+psycopg://user:secret@postgres:5432/civicpulse")
+
+
+class TestDatabaseUrlDriverNormalisation:
+    """A managed provider hands out a driverless URL; we install psycopg 3.
+
+    Railway's `${{Postgres.DATABASE_URL}}` is a plain `postgresql://` URL.
+    SQLAlchemy reads an absent driver as psycopg2, which this project does not
+    install, so the first connection died with ModuleNotFoundError during the
+    initial production deployment. Requiring every deployment to hand-edit the
+    URL would mean copying a credential out of a reference variable.
+    """
+
+    @pytest.mark.parametrize("scheme", ["postgresql", "postgres"])
+    def test_a_driverless_url_gains_the_psycopg_driver(self, scheme: str) -> None:
+        settings = Settings(DATABASE_URL=f"{scheme}://user:pw@db.internal:5432/civicpulse")
+        assert settings.database_url == "postgresql+psycopg://user:pw@db.internal:5432/civicpulse"
+
+    def test_an_explicit_driver_is_left_alone(self) -> None:
+        url = "postgresql+psycopg://user:pw@db.internal:5432/civicpulse"
+        assert Settings(DATABASE_URL=url).database_url == url
+
+    def test_a_non_postgres_url_is_untouched(self) -> None:
+        """The normalisation must not silently rewrite an unrelated backend."""
+        url = "sqlite+pysqlite:///:memory:"
+        assert Settings(DATABASE_URL=url).database_url == url
+
+    def test_query_parameters_survive(self) -> None:
+        settings = Settings(DATABASE_URL="postgresql://u:p@h:5432/db?sslmode=require")
+        assert settings.database_url.endswith("/db?sslmode=require")
+        assert settings.database_url.startswith("postgresql+psycopg://")

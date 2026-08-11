@@ -73,8 +73,32 @@ class Settings(BaseSettings):
     database_url: str = Field(
         default="postgresql+psycopg://civicpulse:civicpulse@postgres:5432/civicpulse",
         validation_alias="DATABASE_URL",
-        description="SQLAlchemy database URL using the psycopg 3 driver.",
+        description=(
+            "Database URL. A bare postgresql:// or postgres:// URL is normalised to "
+            "the psycopg 3 driver, so a provider-supplied value works unmodified."
+        ),
     )
+
+    @field_validator("database_url")
+    @classmethod
+    def _require_psycopg_driver(cls, value: str) -> str:
+        """Normalise a provider's URL to the driver this project actually installs.
+
+        Managed PostgreSQL providers hand out a standard ``postgresql://`` URL
+        with no driver. SQLAlchemy reads the absent driver as its default,
+        psycopg2 — which is not installed here and never has been — so the
+        first connection dies with ``ModuleNotFoundError: No module named
+        'psycopg2'``. Requiring every deployment to hand-edit the URL instead
+        would mean copying a credential out of a reference variable, which is
+        worse than accepting the standard form.
+
+        ``postgres://`` is accepted as well: several providers still emit that
+        older scheme.
+        """
+        for prefix in ("postgresql://", "postgres://"):
+            if value.startswith(prefix):
+                return "postgresql+psycopg://" + value[len(prefix) :]
+        return value
 
     # --- CORS ------------------------------------------------------------
     # `NoDecode` stops pydantic-settings from trying to JSON-decode the raw

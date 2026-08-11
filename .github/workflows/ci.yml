@@ -242,7 +242,9 @@ jobs:
       - name: Seeding is idempotent
         run: |
           set -euo pipefail
-          out=$(docker compose -f docker-compose.prod-test.yml exec -T backend python -m app.scripts.seed_public_demo)
+          # 2>&1: the seed reports through `logging`, which writes to stderr,
+          # so capturing stdout alone yields an empty string.
+          out=$(docker compose -f docker-compose.prod-test.yml exec -T backend python -m app.scripts.seed_public_demo 2>&1)
           echo "$out"
           echo "$out" | grep -q 'campaign_created=False'
 

@@ -40,7 +40,9 @@ services:
       LLM_PROVIDER: fake
       SURVEY_ANALYZER_PROVIDER: fake
       CORS_ORIGINS: http://localhost:8098
-      TRUSTED_PROXY_HOPS: "1"
+      # No edge in front of this harness, so the connecting address is the
+      # caller's own. Production sets `x-real-ip` instead.
+      RATE_LIMIT_IDENTITY_SOURCE: peer
       # Deliberately generous **for this harness only**. The production
       # defaults (30/min, 20/hour) are real and correct, but they throttle a
       # repeated end-to-end suite: every run spends several expensive

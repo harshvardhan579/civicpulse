@@ -46,6 +46,22 @@ class SurveyAnalyzerProvider(StrEnum):
     HUGGINGFACE = "huggingface"
 
 
+class ClientIdentitySource(StrEnum):
+    """Where the rate limiter reads a caller's identity from.
+
+    This is deliberately an explicit choice rather than something inferred
+    from a proxy-hop count. The identity is only as trustworthy as the hop
+    that sets it, and which header that is depends on the edge in front of
+    this process — so the deployment states it, and the code does not guess.
+    """
+
+    #: The immediate peer address. Correct only when clients connect directly.
+    PEER = "peer"
+    #: ``X-Real-IP``, which the edge overwrites on every request. Correct only
+    #: behind a proxy that is known to overwrite rather than pass it through.
+    X_REAL_IP = "x-real-ip"
+
+
 class Settings(BaseSettings):
     """Typed application settings loaded from the environment."""
 
@@ -189,15 +205,15 @@ class Settings(BaseSettings):
         validation_alias="PUBLIC_DEMO_MAX_VISITOR_CAMPAIGNS",
         description="Stored visitor-created campaigns before creation is refused.",
     )
-    trusted_proxy_hops: int = Field(
-        default=0,
-        ge=0,
-        le=10,
-        validation_alias="TRUSTED_PROXY_HOPS",
+    rate_limit_identity_source: ClientIdentitySource = Field(
+        default=ClientIdentitySource.PEER,
+        validation_alias="RATE_LIMIT_IDENTITY_SOURCE",
         description=(
-            "How many proxies sit in front of this process. 0 (the default) means "
-            "X-Forwarded-For is ignored entirely, because a direct client controls it. "
-            "Behind Railway's edge this is 1."
+            "Where the rate limiter reads client identity from. 'peer' (the default) "
+            "uses the connecting address and is correct for direct connections. "
+            "'x-real-ip' is correct behind an edge that overwrites that header on "
+            "every request, which Railway does. X-Forwarded-For is never used for "
+            "identity: a caller can prepend to it and mint a fresh bucket per request."
         ),
     )
     public_demo_visitor_retention_hours: int = Field(
@@ -264,6 +280,17 @@ class Settings(BaseSettings):
     def is_local(self) -> bool:
         """True when running in a local development environment."""
         return self.app_env.lower() in {"local", "dev", "development"}
+
+    @property
+    def is_production(self) -> bool:
+        """True for the deployed environment.
+
+        Anything that is not explicitly production is treated as not
+        production, so a typo in ``APP_ENV`` cannot silently *enable* a
+        production-only relaxation. The one thing this gates — hiding the API
+        documentation — is safe to have on locally and unhelpful to lose there.
+        """
+        return self.app_env.lower() == "production"
 
     @property
     def message_studio_configured(self) -> bool:

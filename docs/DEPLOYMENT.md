@@ -44,35 +44,51 @@ and every client-supplied value is a lie.
 | 5 | Oversized upload | upload is read with a bound (`MAX_FILE_BYTES + 1`), so a huge body is never fully buffered; 1 MB / 200 rows / 2000 chars enforced server-side | body still traverses the network |
 | 6 | Repeated expensive work | second limiter bucket (20/hour) on generation, analysis, and import | shared by everyone behind one NAT |
 | 7 | Unsafe CORS | explicit origin allowlist, `allow_credentials=False`, malformed origins fail at startup | CORS is a *browser* policy — see §7 |
-| 8 | Spoofed `X-Forwarded-For` | ignored unless `TRUSTED_PROXY_HOPS > 0`; then the left-most (client) entry — see below | a NAT's users share an identity; a caller who sets the header picks their own bucket |
+| 8 | Forged identity headers | `X-Forwarded-For` is never read; identity is the edge-overwritten `X-Real-IP`, named by `RATE_LIMIT_IDENTITY_SOURCE` — see below | a NAT's users share an identity |
+| 8a | Public API schema | `/docs`, `/redoc` and `/openapi.json` are withheld when `APP_ENV=production` | **this is not authentication** — see below |
 | 9 | Accidental live provider | fail-closed startup, plus torch/transformers absent from the production image | none |
 | 10 | Local historical data leaking into production | production is a **fresh database**; nothing is dumped or copied | none |
 | 11 | Cleanup deleting the wrong records | scope is `protection = 'visitor'` **positively**, never "not protected" | none |
 | 12 | Half-applied migration or failed seed | migrations run as a pre-deploy step; readiness refuses until a revision is stamped | a failed pre-deploy blocks the release, which is the intent |
 
-**Which `X-Forwarded-For` entry (§8).** The limiter takes the **left-most**
-entry — the original client. Counting in from the right is the more suspicious
-reading, because those entries are the ones our own proxies appended and a
-client cannot forge them; that is what this did first. It does not survive
-contact with a real edge. Railway terminates TLS on a rotating fleet, so the
-right-most entry differs between requests and every request lands in a bucket
-of its own. Measured against the deployment: **40 requests in 11 seconds were
-all allowed** through a limit of 30 per minute. Setting `TRUSTED_PROXY_HOPS=0`
-and falling back to the peer address behaves the same way, for the same reason.
+**Where client identity comes from (§8).** Not from `X-Forwarded-For`, at
+either end of it. Both readings were tried against the live deployment and both
+failed:
 
-The left-most entry is stable per visitor, and a caller who sets the header can
-therefore choose their own bucket. That is the weaker guarantee but a real one:
-it bounds accidental hammering and casual abuse, which is all this limiter was
-ever for. The hard bound on what a visitor can leave behind is the
-database-backed quota in `app.services.protection`, which counts stored rows
-and no header can influence.
+| Reading | Failure | Evidence |
+| --- | --- | --- |
+| Right-most entry (the one our own edge appended, unforgeable) | Railway terminates TLS on a **rotating fleet**, so this differs per request and every request gets a private bucket | 40 requests in 11 s, **all allowed** against 30/min |
+| Left-most entry (the original client, stable) | a caller prepends their own value and mints a bucket per request | forged header selected a bucket on demand |
+| Peer address (`TRUSTED_PROXY_HOPS=0`) | the peer *is* the rotating edge | 40 requests, **all allowed** |
+
+Neither end of that header is both stable and unforgeable, so identity is read
+from a single header the edge is known to **overwrite** on every request —
+`X-Real-IP` — and which header that is comes from `RATE_LIMIT_IDENTITY_SOURCE`
+rather than being inferred from a hop count. The setting is the point: the
+value is only as trustworthy as the proxy that sets it, so the deployment
+states which one it trusts instead of the code guessing.
+
+When identity cannot be established — header absent, duplicated, or not a
+single valid address — the request falls into one shared `unknown` bucket.
+Sharing a bucket with strangers is the safe failure; being handed a private one
+is not, and a flood of unreadable headers cannot grow the window table either.
+Addresses are canonicalised before use, so `::1`, `0:0:0:0:0:0:0:1` and
+`[::1]:443` are one caller rather than three.
+
+**Withholding the API schema (§8a) is not a security control.** It removes a
+convenience — a browsable list of every mutation a stranger can call — from an
+API that remains completely unauthenticated. Nothing about what a request can
+*do* changes when `/docs` returns 404: the protection rules in
+`app.services.protection` are what refuse a write to the showcase, and they
+behave identically either way. Treat this as reduced surface, never as a lock.
 
 **Not addressed, deliberately.** There is no authentication, so anyone can
-create and delete their own visitor records; a determined attacker with many
-addresses — or simply a varying `X-Forwarded-For` — can exhaust the visitor
-quota; and the limiter is per-process, so it resets on restart. All three are
-acceptable for a portfolio demo holding nothing but synthetic data, and none of
-them can reach the showcase or spend money.
+create and delete their own visitor records; a determined attacker with a pool
+of addresses can still exhaust the visitor quota; and the limiter is
+per-process, so it resets on restart and would allow the full quota per replica
+if the backend were ever scaled past one. All three are acceptable for a
+portfolio demo holding nothing but synthetic data, and none of them can reach
+the showcase or spend money.
 
 ## 3. Data classification
 
@@ -158,7 +174,7 @@ merely because the fallback matched everything.
 | `OPENAI_API_KEY` | local `.env` only | **absent** | **never** | Not needed; must not be set |
 | `CORS_ORIGINS` | `http://localhost:5173` | the frontend's URL | — | Explicit; `*` is refused in demo mode |
 | `TRUSTED_HOSTS` | `*` | backend domain | — | |
-| `TRUSTED_PROXY_HOPS` | `0` | `1` | — | Railway's edge is one hop |
+| `RATE_LIMIT_IDENTITY_SOURCE` | `peer` | `x-real-ip` | — | The header Railway's edge overwrites; see §2 |
 | `VITE_API_BASE_URL` | unset | — | **build arg** | Build-time only; see below |
 
 **`VITE_*` is build-time and public.** Vite inlines these values into the

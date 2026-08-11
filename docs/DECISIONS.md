@@ -795,3 +795,32 @@ regression by varying the proxy across twenty requests from one client.
 The general lesson is the one worth keeping: a security control that is only
 ever exercised against a synthetic request can be inert in production while
 every test agrees it works.
+
+### 55. Identity comes from a header the edge overwrites, named by configuration
+
+Decision 54 replaced one broken reading of `X-Forwarded-For` with another. The
+right-most entry could not be forged but changed per request behind a rotating
+edge, so the limiter never bound. The left-most entry was stable but is a value
+the caller prepends, so anyone could mint a bucket per request. Both were
+measured against the live deployment; both failed. The mistake was treating a
+list a caller can write to as a source of identity at all.
+
+Identity now reads one header that the edge **overwrites** on every request,
+and the deployment names which one through `RATE_LIMIT_IDENTITY_SOURCE` rather
+than the code inferring it from a hop count. That setting is the substance of
+the fix, not ceremony: the value is exactly as trustworthy as the proxy in
+front of it, so trusting a header is a deployment fact that has to be stated.
+`peer` remains the default and is right for a direct connection; `x-real-ip` is
+right behind Railway and wrong anywhere the header is merely passed through.
+
+Failure is conservative in the direction that costs an attacker rather than
+pays them. An absent, duplicated, or malformed header yields one shared
+`unknown` bucket: unidentifiable callers are throttled *together*. The
+tempting alternative — falling back to the peer address — would have quietly
+restored the original defect, because the peer is the rotating edge. Addresses
+are canonicalised first, so one IPv6 caller cannot become three buckets by
+spelling itself three ways.
+
+What this still does not do is authenticate anyone. A pool of addresses defeats
+it, and it resets on restart. The bound that actually holds is the
+database-backed visitor quota, which counts stored rows.

@@ -18,12 +18,16 @@ determined attacker.
   addresses.
 
 **Client identity behind a proxy.** Railway terminates TLS and forwards, so
-``request.client.host`` is the proxy, not the visitor; the visitor's address is
-the *first* entry of ``X-Forwarded-For``. That header is attacker-controlled
-for a direct connection, so it is used only when the immediate peer is
-trusted — otherwise a visitor could spoof a fresh identity per request and the
-limiter would do nothing. Trust is expressed by ``TRUSTED_PROXY_HOPS``: 0 (the
-default) means ignore the header entirely.
+``request.client.host`` is the edge, not the visitor — and the edge is a
+rotating fleet, so it is not even a stable edge. ``X-Forwarded-For`` cannot fix
+this: its client entry is a value the caller prepends, and any entry counted in
+from the right changes per request for the same rotating-fleet reason. So
+identity comes from one header the edge is known to *overwrite* on every
+request, ``X-Real-IP``, and which header that is comes from
+``RATE_LIMIT_IDENTITY_SOURCE`` rather than being inferred. When it is absent,
+duplicated, or not a single valid address, the request falls into one shared
+unknown bucket — being throttled alongside strangers is the safe failure, being
+handed a private bucket is not.
 
 Memory is bounded: at most ``_MAX_TRACKED_CLIENTS`` windows are retained, and
 expired windows are dropped on write. A flood of distinct addresses evicts the
@@ -32,6 +36,7 @@ oldest entries rather than growing without limit.
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import time
 from collections import OrderedDict
@@ -42,7 +47,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from app.core.config import Settings
+from app.core.config import ClientIdentitySource, Settings
 
 logger = logging.getLogger(__name__)
 
@@ -131,35 +136,59 @@ class FixedWindowLimiter:
         return len(self._windows)
 
 
-def client_identity(request: Request, *, trusted_proxy_hops: int) -> str:
+#: The bucket every request falls into when identity cannot be established.
+#: Shared on purpose. It is the conservative direction: callers we cannot tell
+#: apart are throttled *together*, so a missing or malformed header costs a
+#: caller their own quota instead of buying them an unlimited supply of fresh
+#: ones. A flood of such requests also cannot grow the window table.
+UNKNOWN_CLIENT = "unknown"
+
+
+def normalise_address(raw: str) -> str | None:
+    """Return a canonical IP string, or ``None`` if this is not one address.
+
+    Canonicalising matters because the window table is keyed on this string:
+    ``::1``, ``0:0:0:0:0:0:0:1`` and ``[::1]`` are one caller, and without
+    normalisation they would be three buckets. Anything that is not exactly
+    one valid address — empty, a comma-joined list, a hostname, a port on its
+    own — is rejected rather than guessed at.
+    """
+    candidate = raw.strip()
+    if not candidate or "," in candidate:
+        return None
+
+    # ``[2001:db8::1]:443`` — a bracketed literal, optionally with a port.
+    if candidate.startswith("[") and "]" in candidate:
+        candidate = candidate[1 : candidate.index("]")]
+
+    try:
+        return ipaddress.ip_address(candidate).compressed
+    except ValueError:
+        return None
+
+
+def client_identity(request: Request, *, source: ClientIdentitySource) -> str:
     """Best-effort identity for rate limiting. Never used for authorization.
 
-    With ``trusted_proxy_hops == 0`` the header is ignored entirely, because a
-    client talking directly to this process controls it completely.
+    ``X-Forwarded-For`` is deliberately not consulted. It is a list a caller
+    can prepend to, so keying on its client entry lets anyone mint a fresh
+    bucket per request; keying on an entry counted in from the right instead
+    breaks on an edge that terminates TLS from a rotating fleet, because that
+    entry then differs per request and the limiter never binds. Neither end of
+    that header is both stable and unforgeable, so identity comes from a single
+    header the edge is known to *overwrite*, named explicitly by configuration.
     """
-    if trusted_proxy_hops > 0:
-        forwarded = request.headers.get("x-forwarded-for", "")
-        hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
-        if hops:
-            # The left-most entry is the original client. Counting in from the
-            # right instead looks more cautious — those entries are the ones our
-            # own proxies appended, so a client cannot forge them — but it does
-            # not survive contact with a real edge: Railway terminates TLS on a
-            # rotating fleet, so the right-most entry differs from request to
-            # request and every request lands in a bucket of its own. Measured
-            # against the deployment, 40 requests in 11 seconds were all
-            # allowed through a limit of 30 per minute.
-            #
-            # So we take the client entry and accept that a caller who sets the
-            # header can pick their own bucket. That is the weaker guarantee,
-            # but it is a real one: it bounds accidental hammering and casual
-            # abuse, which is what this limiter is for. It was never a defence
-            # against a determined attacker, and the hard bound on what a
-            # visitor can leave behind is the database-backed quota in
-            # app.services.protection, which no header can influence.
-            return hops[0]
+    if source is ClientIdentitySource.X_REAL_IP:
+        # Exactly one header, or nothing. An edge that overwrites sends one; two
+        # means something upstream passed a caller's copy through, and we can no
+        # longer tell which is which.
+        values = request.headers.getlist("x-real-ip")
+        if len(values) != 1:
+            return UNKNOWN_CLIENT
+        return normalise_address(values[0]) or UNKNOWN_CLIENT
 
-    return request.client.host if request.client else "unknown"
+    peer = request.client.host if request.client else ""
+    return normalise_address(peer) or UNKNOWN_CLIENT
 
 
 class PublicDemoRateLimitMiddleware(BaseHTTPMiddleware):
@@ -180,7 +209,7 @@ class PublicDemoRateLimitMiddleware(BaseHTTPMiddleware):
         if request.method not in MUTATING_METHODS:
             return await call_next(request)
 
-        client = client_identity(request, trusted_proxy_hops=self._settings.trusted_proxy_hops)
+        client = client_identity(request, source=self._settings.rate_limit_identity_source)
         path = request.url.path.rstrip("/")
 
         checks = [("mutations", self._settings.public_demo_rate_limit_per_minute, 60.0)]

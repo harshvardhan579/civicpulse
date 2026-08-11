@@ -110,6 +110,42 @@ class TestOrdinaryMutationBoundary:
 
         assert client.post("/api/v1/campaigns").status_code == 200
 
+    def test_the_whole_contract_in_one_sequence(self, clock: Clock) -> None:
+        """The complete documented behaviour, under the production identity
+        source, from a fresh limiter and one isolated caller.
+
+        Written as a single sequence because the interesting claims are about
+        *order*: that the refusal starts at 31 and not 30 or 32, that it does
+        not flap back to 200 for the rest of the window, and that the window
+        genuinely reopens rather than the counter merely drifting.
+        """
+        client = TestClient(
+            build_app(
+                clock,
+                PUBLIC_DEMO_RATE_LIMIT_PER_MINUTE=30,
+                RATE_LIMIT_IDENTITY_SOURCE="x-real-ip",
+            )
+        )
+        caller = {"X-Real-IP": "198.51.100.7"}
+
+        codes = [client.post("/api/v1/campaigns", headers=caller).status_code for _ in range(40)]
+
+        assert codes == [200] * 30 + [429] * 10
+        assert codes.index(429) == 30, "request 31 (0-indexed 30) is the first refusal"
+
+        refused = client.post("/api/v1/campaigns", headers=caller)
+        assert refused.status_code == 429
+        assert 1 <= int(refused.headers["Retry-After"]) <= 60
+
+        # Still inside the window: the refusal holds rather than flapping.
+        clock.advance(59)
+        assert client.post("/api/v1/campaigns", headers=caller).status_code == 429
+
+        # Past it: a full fresh allowance, not a single grudging request.
+        clock.advance(2)
+        reopened = [client.post("/api/v1/campaigns", headers=caller).status_code for _ in range(31)]
+        assert reopened == [200] * 30 + [429]
+
     def test_a_partly_consumed_window_allows_only_the_remainder(self, clock: Clock) -> None:
         """This is exactly what produced the 21-allowed figure in the Phase 4A
         evidence: nine mutations had already been spent in the same window."""
@@ -190,7 +226,7 @@ class TestExpensiveBucket:
 
 class TestClientIdentityThroughTheMiddleware:
     def test_a_spoofed_forwarded_header_cannot_reset_the_window(self, clock: Clock) -> None:
-        """With no trusted proxy, varying X-Forwarded-For must not mint a fresh
+        """On the `peer` default, varying X-Forwarded-For must not mint a fresh
         identity — otherwise the limiter is decorative."""
         client = TestClient(build_app(clock, PUBLIC_DEMO_RATE_LIMIT_PER_MINUTE=3))
 
@@ -203,18 +239,62 @@ class TestClientIdentityThroughTheMiddleware:
 
         assert codes == [200, 200, 200, 429, 429]
 
-    def test_a_trusted_proxy_separates_real_clients(self, clock: Clock) -> None:
+    def test_the_edge_header_separates_real_clients(self, clock: Clock) -> None:
         client = TestClient(
-            build_app(clock, PUBLIC_DEMO_RATE_LIMIT_PER_MINUTE=1, TRUSTED_PROXY_HOPS=1)
+            build_app(
+                clock,
+                PUBLIC_DEMO_RATE_LIMIT_PER_MINUTE=1,
+                RATE_LIMIT_IDENTITY_SOURCE="x-real-ip",
+            )
         )
 
-        first = client.post("/api/v1/campaigns", headers={"X-Forwarded-For": "1.1.1.1"})
-        repeat = client.post("/api/v1/campaigns", headers={"X-Forwarded-For": "1.1.1.1"})
-        other = client.post("/api/v1/campaigns", headers={"X-Forwarded-For": "2.2.2.2"})
+        first = client.post("/api/v1/campaigns", headers={"X-Real-IP": "1.1.1.1"})
+        repeat = client.post("/api/v1/campaigns", headers={"X-Real-IP": "1.1.1.1"})
+        other = client.post("/api/v1/campaigns", headers={"X-Real-IP": "2.2.2.2"})
 
         assert first.status_code == 200
         assert repeat.status_code == 429
         assert other.status_code == 200
+
+    def test_a_forged_forwarded_header_cannot_reset_the_window(self, clock: Clock) -> None:
+        """Configured as production is. X-Forwarded-For is not identity, so
+        varying it every request buys nothing."""
+        client = TestClient(
+            build_app(
+                clock,
+                PUBLIC_DEMO_RATE_LIMIT_PER_MINUTE=3,
+                RATE_LIMIT_IDENTITY_SOURCE="x-real-ip",
+            )
+        )
+
+        codes = [
+            client.post(
+                "/api/v1/campaigns",
+                headers={"X-Real-IP": "1.1.1.1", "X-Forwarded-For": f"9.9.9.{index}"},
+            ).status_code
+            for index in range(5)
+        ]
+
+        assert codes == [200, 200, 200, 429, 429]
+
+    def test_callers_with_no_usable_identity_share_one_window(self, clock: Clock) -> None:
+        """The conservative failure: a caller who strips or mangles the header
+        is throttled alongside every other such caller, not given a fresh
+        bucket each time."""
+        client = TestClient(
+            build_app(
+                clock,
+                PUBLIC_DEMO_RATE_LIMIT_PER_MINUTE=3,
+                RATE_LIMIT_IDENTITY_SOURCE="x-real-ip",
+            )
+        )
+
+        codes = [
+            client.post("/api/v1/campaigns", headers={"X-Real-IP": f"garbage-{index}"}).status_code
+            for index in range(5)
+        ]
+
+        assert codes == [200, 200, 200, 429, 429]
 
 
 class TestLimiterIsInertOutsidePublicDemoMode:

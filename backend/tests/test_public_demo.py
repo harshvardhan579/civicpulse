@@ -18,11 +18,18 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import (
+    ClientIdentitySource,
     PublicDemoConfigurationError,
     Settings,
     assert_public_demo_is_safe,
 )
-from app.core.rate_limit import _MAX_TRACKED_CLIENTS, FixedWindowLimiter, client_identity
+from app.core.rate_limit import (
+    _MAX_TRACKED_CLIENTS,
+    UNKNOWN_CLIENT,
+    FixedWindowLimiter,
+    client_identity,
+    normalise_address,
+)
 from app.models.campaign import Campaign
 from app.models.enums import CampaignProtection
 from app.scripts.cleanup_public_demo import cleanup, find_expired_visitor_campaigns
@@ -487,64 +494,140 @@ class TestRateLimiter:
 
 
 class TestClientIdentity:
-    def _request(self, headers: dict[str, str], peer: str = "10.0.0.1"):
-        from starlette.datastructures import Headers
+    """The identity contract, which two live defects were traced back to.
+
+    First the limiter keyed on the right-most ``X-Forwarded-For`` entry, which
+    a rotating edge changes per request, so nothing ever shared a bucket.
+    Then it keyed on the left-most entry, which any caller can prepend, so
+    anyone could mint a bucket per request. Neither end of that header is both
+    stable and unforgeable; identity now comes from a header the edge
+    overwrites, named explicitly by configuration.
+    """
+
+    def _request(self, raw_headers: list[tuple[bytes, bytes]], peer: str | None = "10.0.0.1"):
         from starlette.requests import Request
 
-        scope = {
-            "type": "http",
-            "headers": Headers(headers).raw,
-            "client": (peer, 12345),
-            "method": "POST",
-            "path": "/",
-            "query_string": b"",
-        }
-        return Request(scope)
+        return Request(
+            {
+                "type": "http",
+                "headers": raw_headers,
+                "client": (peer, 12345) if peer is not None else None,
+                "method": "POST",
+                "path": "/",
+                "query_string": b"",
+            }
+        )
 
-    def test_a_forwarded_header_is_ignored_without_a_trusted_proxy(self) -> None:
-        """The default. A client connecting directly controls this header, so
-        believing it would let anyone mint a fresh identity per request."""
-        request = self._request({"x-forwarded-for": "1.2.3.4"}, peer="203.0.113.9")
-        assert client_identity(request, trusted_proxy_hops=0) == "203.0.113.9"
+    def _headers(self, **pairs: str) -> list[tuple[bytes, bytes]]:
+        return [(k.replace("_", "-").encode(), v.encode()) for k, v in pairs.items()]
 
-    def test_one_trusted_hop_reads_the_client_address(self) -> None:
-        request = self._request({"x-forwarded-for": "1.2.3.4"}, peer="10.0.0.1")
-        assert client_identity(request, trusted_proxy_hops=1) == "1.2.3.4"
+    # --- peer, the direct-connection default ------------------------------
 
-    def test_the_client_entry_wins_over_later_proxy_hops(self) -> None:
-        """The left-most entry is the identity, even though a caller who sets
-        the header can choose it.
-
-        Counting in from the right is the more suspicious reading and was what
-        this did originally. It fails on a real edge: Railway terminates TLS on
-        a rotating fleet, so the right-most entry changes between requests and
-        nothing ever shares a bucket. Measured against the deployment, 40
-        requests in 11 seconds all passed a limit of 30 per minute. A limiter
-        that never binds is worse than a spoofable one.
+    def test_peer_ignores_both_forwarding_headers(self) -> None:
+        """The default. A client connecting directly controls every header it
+        sends, so believing one would let anyone mint an identity per request.
         """
-        request = self._request({"x-forwarded-for": "9.9.9.9, 1.2.3.4"}, peer="10.0.0.1")
-        assert client_identity(request, trusted_proxy_hops=1) == "9.9.9.9"
+        request = self._request(
+            self._headers(x_forwarded_for="1.2.3.4", x_real_ip="5.6.7.8"),
+            peer="203.0.113.9",
+        )
+        assert client_identity(request, source=ClientIdentitySource.PEER) == "203.0.113.9"
+
+    def test_a_missing_peer_never_raises(self) -> None:
+        request = self._request([], peer=None)
+        assert client_identity(request, source=ClientIdentitySource.PEER) == UNKNOWN_CLIENT
+
+    # --- x-real-ip, the deployed configuration ----------------------------
+
+    def test_the_overwritten_header_is_the_identity(self) -> None:
+        request = self._request(self._headers(x_real_ip="1.2.3.4"), peer="10.0.0.1")
+        assert client_identity(request, source=ClientIdentitySource.X_REAL_IP) == "1.2.3.4"
 
     def test_a_rotating_edge_still_shares_one_bucket(self) -> None:
-        """The regression itself: same client, different terminating proxy."""
+        """The first defect. One caller, a different terminating edge each
+        time: the identity must not move."""
         identities = {
             client_identity(
-                self._request({"x-forwarded-for": f"1.2.3.4, 10.0.0.{n}"}, peer=f"10.0.0.{n}"),
-                trusted_proxy_hops=1,
+                self._request(self._headers(x_real_ip="1.2.3.4"), peer=f"10.0.0.{n}"),
+                source=ClientIdentitySource.X_REAL_IP,
             )
             for n in range(1, 21)
         }
         assert identities == {"1.2.3.4"}
 
-    def test_a_missing_client_never_raises(self) -> None:
-        from starlette.requests import Request
-
-        scope = {
-            "type": "http",
-            "headers": [],
-            "client": None,
-            "method": "POST",
-            "path": "/",
-            "query_string": b"",
+    def test_a_forged_forwarded_header_cannot_select_a_bucket(self) -> None:
+        """The second defect. X-Forwarded-For is not consulted at all, so
+        varying it — at either end of the list — changes nothing."""
+        identities = {
+            client_identity(
+                self._request(
+                    self._headers(x_forwarded_for=f"9.9.9.{n}, 10.0.0.{n}", x_real_ip="1.2.3.4"),
+                    peer=f"10.0.0.{n}",
+                ),
+                source=ClientIdentitySource.X_REAL_IP,
+            )
+            for n in range(1, 21)
         }
-        assert client_identity(Request(scope), trusted_proxy_hops=0) == "unknown"
+        assert identities == {"1.2.3.4"}
+
+    def test_a_duplicated_header_collapses_to_one_shared_bucket(self) -> None:
+        """If a caller's copy survived alongside the edge's, we cannot tell
+        which is which — so we stop trying rather than pick one."""
+        request = self._request(
+            [(b"x-real-ip", b"1.2.3.4"), (b"x-real-ip", b"9.9.9.9")],
+            peer="10.0.0.1",
+        )
+        assert client_identity(request, source=ClientIdentitySource.X_REAL_IP) == UNKNOWN_CLIENT
+
+    @pytest.mark.parametrize(
+        "value",
+        ["", "   ", "not-an-ip", "1.2.3.4, 9.9.9.9", "1.2.3.4.5", "999.1.1.1", "localhost", "80"],
+    )
+    def test_anything_that_is_not_one_address_is_refused(self, value: str) -> None:
+        request = self._request([(b"x-real-ip", value.encode())], peer="10.0.0.1")
+        assert client_identity(request, source=ClientIdentitySource.X_REAL_IP) == UNKNOWN_CLIENT
+
+    def test_a_missing_header_does_not_fall_back_to_the_peer(self) -> None:
+        """Falling back would hand every caller the rotating edge address and
+        quietly restore the first defect."""
+        request = self._request([], peer="203.0.113.9")
+        assert client_identity(request, source=ClientIdentitySource.X_REAL_IP) == UNKNOWN_CLIENT
+
+    def test_unidentifiable_callers_share_one_bucket_rather_than_getting_many(self) -> None:
+        identities = {
+            client_identity(
+                self._request([(b"x-real-ip", f"garbage-{n}".encode())], peer=f"10.0.0.{n}"),
+                source=ClientIdentitySource.X_REAL_IP,
+            )
+            for n in range(1, 51)
+        }
+        assert identities == {UNKNOWN_CLIENT}
+
+    # --- normalisation ----------------------------------------------------
+
+    @pytest.mark.parametrize(
+        ("raw", "expected"),
+        [
+            ("1.2.3.4", "1.2.3.4"),
+            (" 1.2.3.4 ", "1.2.3.4"),
+            ("2001:db8:0:0:0:0:0:1", "2001:db8::1"),
+            ("2001:0DB8::0001", "2001:db8::1"),
+            ("[2001:db8::1]", "2001:db8::1"),
+            ("[2001:db8::1]:443", "2001:db8::1"),
+            ("::1", "::1"),
+        ],
+    )
+    def test_addresses_are_canonicalised(self, raw: str, expected: str) -> None:
+        """Spelling variants of one address must not become several buckets."""
+        assert normalise_address(raw) == expected
+
+    def test_one_ipv6_caller_is_one_bucket_however_it_is_written(self) -> None:
+        spellings = ["2001:db8::1", "2001:0db8:0000:0000:0000:0000:0000:0001", "[2001:db8::1]:9"]
+        identities = {
+            client_identity(
+                self._request([(b"x-real-ip", s.encode())]),
+                source=ClientIdentitySource.X_REAL_IP,
+            )
+            for s in spellings
+        }
+        assert identities == {"2001:db8::1"}

@@ -15,7 +15,7 @@ export default function ReadOnlyNotice({ action }) {
   return (
     <p
       role="note"
-      className="flex items-start gap-2 rounded-md border border-accent/20 bg-accent-soft p-3 text-xs leading-relaxed text-ink-soft"
+      className="flex items-start gap-2 rounded-sm border-l-2 border-accent bg-accent-soft px-3 py-2.5 text-xs leading-relaxed text-ink-soft"
     >
       <Lock size={13} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
       <span>

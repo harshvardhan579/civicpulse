@@ -18,7 +18,7 @@ export default function Chip({ tone = 'neutral', icon: Icon, children, title }) 
   return (
     <span
       title={title}
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${TONES[tone] ?? TONES.neutral}`}
+      className={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${TONES[tone] ?? TONES.neutral}`}
     >
       {Icon ? <Icon size={12} aria-hidden="true" /> : null}
       {children}

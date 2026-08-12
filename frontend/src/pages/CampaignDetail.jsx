@@ -23,8 +23,16 @@ import { useApiResource } from '../lib/useApiResource'
 function DetailField({ label, children }) {
   return (
     <div>
-      <h3 className="text-xs font-medium tracking-wider text-ink-muted uppercase">{label}</h3>
-      <p className="mt-1.5 text-sm leading-relaxed break-words whitespace-pre-line text-ink-soft">
+      <h3 className="text-[11px] font-semibold tracking-[0.08em] text-ink-muted uppercase">
+        {label}
+      </h3>
+      {/*
+        `whitespace-pre-line` keeps the line breaks a researcher typed. The
+        value stays a text node — user content is never handed to
+        dangerouslySetInnerHTML — and the measure keeps prose readable rather
+        than running the full 1180px column.
+      */}
+      <p className="mt-1.5 max-w-(--measure-prose) text-sm leading-relaxed break-words whitespace-pre-line text-ink-soft">
         {children}
       </p>
     </div>
@@ -35,8 +43,10 @@ function DetailListField({ label, items }) {
   if (!items?.length) return null
   return (
     <div>
-      <h3 className="text-xs font-medium tracking-wider text-ink-muted uppercase">{label}</h3>
-      <ul className="mt-1.5 space-y-1.5">
+      <h3 className="text-[11px] font-semibold tracking-[0.08em] text-ink-muted uppercase">
+        {label}
+      </h3>
+      <ul className="mt-1.5 max-w-(--measure-prose) space-y-1.5">
         {items.map((item) => (
           <li key={item} className="flex gap-2 text-sm leading-relaxed text-ink-soft">
             <span className="mt-2 size-1 shrink-0 rounded-full bg-line-strong" aria-hidden="true" />
@@ -103,7 +113,7 @@ export default function CampaignDetail() {
   const readOnly = isReadOnly(campaign)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <Link
         to="/campaigns"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft transition-colors hover:text-ink"
@@ -112,7 +122,7 @@ export default function CampaignDetail() {
         Back to campaigns
       </Link>
 
-      <div className="rounded-lg border border-line bg-surface p-6 shadow-sm sm:p-8">
+      <div>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -132,17 +142,23 @@ export default function CampaignDetail() {
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          {/*
+            Grouped by weight, not lined up as equals. Message Studio is the
+            primary path out of a brief; Survey Intelligence and Edit are
+            routine; Delete is separated by a rule so it is never the button
+            beside the one you meant to press.
+          */}
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               to={`/messages?campaign=${campaign.id}`}
-              className="inline-flex items-center gap-1.5 rounded-md action-filled px-3 py-2 text-sm font-medium transition-colors"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-sm action-filled px-3 py-2 text-sm font-medium transition-colors duration-(--motion-control)"
             >
               <Sparkles size={14} aria-hidden="true" />
               Open Message Studio
             </Link>
             <Link
               to={`/surveys?campaign=${campaign.id}`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-control-line bg-elevated px-3 py-2 text-sm font-medium text-ink-soft transition-colors duration-(--motion-control) hover:border-ink-muted hover:text-ink"
             >
               <ClipboardList size={14} aria-hidden="true" />
               Survey Intelligence
@@ -151,15 +167,16 @@ export default function CampaignDetail() {
               <>
                 <Link
                   to={`/campaigns/${campaign.id}/edit`}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-control-line bg-elevated px-3 py-2 text-sm font-medium text-ink-soft transition-colors duration-(--motion-control) hover:border-ink-muted hover:text-ink"
                 >
                   <Pencil size={14} aria-hidden="true" />
                   Edit
                 </Link>
+                <span className="mx-0.5 hidden h-6 w-px bg-line sm:block" aria-hidden="true" />
                 <button
                   type="button"
                   onClick={() => setDeleteTarget('campaign')}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-caution/40 hover:text-caution"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-sm px-3 py-2 text-sm font-medium text-ink-soft transition-colors duration-(--motion-control) hover:bg-caution-soft hover:text-caution"
                 >
                   <Trash2 size={14} aria-hidden="true" />
                   Delete
@@ -170,7 +187,7 @@ export default function CampaignDetail() {
         </div>
 
         {readOnly ? (
-          <p className="mt-3 rounded-md border border-accent/20 bg-accent-soft px-3 py-2 text-xs leading-relaxed text-ink-soft">
+          <p className="mt-4 max-w-(--measure-note) rounded-sm border-l-2 border-accent bg-accent-soft px-3 py-2.5 text-xs leading-relaxed text-ink-soft">
             {SHOWCASE_READONLY_EXPLANATION}
           </p>
         ) : null}
@@ -186,7 +203,7 @@ export default function CampaignDetail() {
           </div>
         </dl>
 
-        <div className="mt-6 space-y-5">
+        <div className="mt-7 space-y-6 border-t border-line pt-6">
           <DetailField label="Objective">{campaign.objective}</DetailField>
           <DetailField label="Background">{campaign.background}</DetailField>
           <DetailField label="Proposed action">{campaign.proposed_action}</DetailField>
@@ -199,15 +216,17 @@ export default function CampaignDetail() {
 
       <div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="inline-flex items-center gap-2 text-sm font-semibold tracking-wide text-ink uppercase">
-            <Users size={15} aria-hidden="true" />
+          <h2 className="font-serif text-lg font-normal tracking-tight text-ink">
             Audience segments
+            <span className="tabular ml-2 align-middle text-xs text-ink-muted">
+              {campaign.segments.length}
+            </span>
           </h2>
           {readOnly ? null : (
             <button
               type="button"
               onClick={() => setSegmentDialog('create')}
-              className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-line-strong px-3 py-1.5 text-xs font-medium text-ink-soft transition-colors hover:border-accent hover:text-accent"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-sm border border-control-line bg-elevated px-3 py-2 text-sm font-medium text-ink-soft transition-colors duration-(--motion-control) hover:border-ink-muted hover:text-ink"
             >
               <Plus size={13} aria-hidden="true" />
               Add segment
@@ -224,7 +243,7 @@ export default function CampaignDetail() {
             />
           </div>
         ) : (
-          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <ul className="mt-1 border-t border-line">
             {campaign.segments.map((segment) => (
               <SegmentCard
                 readOnly={readOnly}
@@ -234,7 +253,7 @@ export default function CampaignDetail() {
                 onDelete={() => setDeleteTarget(segment)}
               />
             ))}
-          </div>
+          </ul>
         )}
       </div>
 

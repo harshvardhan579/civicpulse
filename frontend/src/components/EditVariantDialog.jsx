@@ -61,15 +61,15 @@ export default function EditVariantDialog({ variant, onClose, onSubmit }) {
             maxLength={4000}
             value={text}
             onChange={(event) => setText(event.target.value)}
-            className="mt-2 w-full rounded-md border border-line bg-surface px-3 py-2 text-sm leading-relaxed text-ink focus:border-accent"
+            className="mt-2 w-full rounded-sm border border-control-line bg-elevated px-3 py-2 text-sm leading-relaxed text-ink transition-colors duration-(--motion-control) hover:border-ink-muted focus:border-accent"
           />
         </div>
 
-        <details className="rounded-md border border-line bg-surface-muted p-3">
-          <summary className="cursor-pointer text-xs font-medium text-ink-soft">
+        <details className="border-t border-line pt-3">
+          <summary className="cursor-pointer text-sm font-medium text-ink-soft transition-colors duration-(--motion-control) marker:text-ink-muted hover:text-ink">
             Show the AI candidate this replaces
           </summary>
-          <p className="mt-2 text-sm leading-relaxed whitespace-pre-line text-ink-soft">
+          <p className="mt-2 text-sm leading-relaxed break-words whitespace-pre-line text-ink-soft">
             {variant.revised_text || variant.original_text}
           </p>
         </details>
@@ -84,15 +84,16 @@ export default function EditVariantDialog({ variant, onClose, onSubmit }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-line bg-surface px-3 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+            className="inline-flex min-h-11 items-center rounded-sm border border-control-line bg-elevated px-4 py-2 text-sm font-medium text-ink-soft transition-colors duration-(--motion-control) hover:border-ink-muted hover:text-ink"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isSaving || unchanged}
+            aria-busy={isSaving}
             title={unchanged ? 'The text has not changed.' : undefined}
-            className="rounded-md action-filled px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex min-h-11 items-center rounded-sm action-filled px-4 py-2 text-sm font-medium transition-colors duration-(--motion-control) disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSaving ? 'Saving…' : 'Save edit'}
           </button>

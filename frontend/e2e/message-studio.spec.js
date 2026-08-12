@@ -107,7 +107,9 @@ test('generate, critique, revise, review, and persist a bounded message run', as
   // 7. Four variants.
   await expect(page.getByRole('heading', { name: /^Variant [12]$/ })).toHaveCount(4)
 
-  // 8. Exactly three provider calls — the bound, visible in the UI.
+  // 8. Exactly three provider calls — the bound, recorded in the run's
+  //    technical provenance, which is collapsed by default.
+  await page.getByText('Technical provenance').click()
   await expect(page.getByText('3 of 3 maximum')).toBeVisible()
 
   const variantCards = page.locator('article')
@@ -120,18 +122,25 @@ test('generate, critique, revise, review, and persist a bounded message run', as
   const revised = variantCards.filter({ hasText: 'Revised' })
   await expect(revised.first()).toBeVisible()
 
-  // 11 & 12. The deterministic finding, and both texts, in the Trace view.
-  const revisedCard = revised.first()
-  await revisedCard.getByRole('tab', { name: 'Trace' }).click()
+  // 11 & 12. The deterministic finding, and both texts, in the trace
+  //          disclosure. Tabs were replaced by native <details> in Phase 6A:
+  //          the previous tablist used ordinary buttons with no arrow-key
+  //          navigation, so it announced a role it did not implement.
+  // Targeted by the flagged-scan chip rather than by "Revised": a flagged
+  // original scan is exactly what triggers the revision, so this is the card
+  // whose trace must carry the finding.
+  const revisedCard = variantCards.filter({ hasText: 'Claim scan flagged' }).first()
+  await expect(revisedCard).toBeVisible()
+  await revisedCard.getByText('Generation and revision trace').click()
   await expect(
     revisedCard.getByText('Values absent from the stored brief were detected'),
   ).toBeVisible()
-  await expect(revisedCard.getByText('Original AI text')).toBeVisible()
-  await expect(revisedCard.getByText('Revised candidate')).toBeVisible()
+  await expect(revisedCard.getByRole('heading', { name: 'Original AI draft' })).toBeVisible()
+  await expect(revisedCard.getByRole('heading', { name: 'After the bounded revision' })).toBeVisible()
   await expect(revisedCard.getByText(/Revision requested:/)).toBeVisible()
 
   // Seven critique dimensions are all present.
-  await revisedCard.getByRole('tab', { name: 'AI critique' }).click()
+  await revisedCard.getByText('AI critique').click()
   for (const dimension of [
     'Grounding',
     'Clarity',
@@ -179,9 +188,9 @@ test('generate, critique, revise, review, and persist a bounded message run', as
   await expect(variantCards.nth(1).getByText('You marked this approved')).toBeVisible()
   await expect(variantCards.nth(2).getByText('You marked this rejected')).toBeVisible()
   // The AI original survived the human edit.
-  await variantCards.nth(1).getByRole('tab', { name: 'Trace' }).click()
-  await expect(variantCards.nth(1).getByText('Original AI text')).toBeVisible()
-  await expect(variantCards.nth(1).getByText('Human-edited text')).toBeVisible()
+  await variantCards.nth(1).getByText('Generation and revision trace').click()
+  await expect(variantCards.nth(1).getByRole('heading', { name: 'Original AI draft' })).toBeVisible()
+  await expect(variantCards.nth(1).getByRole('heading', { name: 'Your edited text' })).toBeVisible()
 
   // 18. Activity records the run and the human decisions, without content.
   await page.goto('/activity')

@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+// Imported explicitly rather than relied on as a global: the ESLint config
+// scopes this directory to browser globals, where `process` is undefined.
+import process from 'node:process'
 
 import { describe, expect, it } from 'vitest'
 

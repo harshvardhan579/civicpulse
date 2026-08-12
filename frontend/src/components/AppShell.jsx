@@ -46,7 +46,13 @@ export default function AppShell() {
             role="note"
             className="border-b border-line bg-accent-soft/50 px-5 py-2.5 sm:px-8"
           >
-            <p className="flex max-w-(--measure-note) items-start gap-2 text-[11px] leading-[1.5] text-ink-soft sm:text-xs">
+            {/*
+              Wider than the prose measure on purpose. This is a band read
+              once, not a column read through, and holding it to 84ch left it
+              three lines deep with most of a 1440px viewport empty beside it
+              — chrome above every page, spent on whitespace.
+            */}
+            <p className="flex max-w-(--measure-note) items-start gap-2 text-[11px] leading-[1.5] text-ink-soft sm:max-w-[124ch] sm:text-xs">
               <FlaskConical
                 size={13}
                 className="mt-px shrink-0 text-accent"

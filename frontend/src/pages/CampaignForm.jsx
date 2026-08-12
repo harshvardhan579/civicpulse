@@ -54,7 +54,7 @@ function FormSection({ title, description, children }) {
 function TextField({ id, label, hint, value, onChange, ...inputProps }) {
   return (
     <div>
-      <label htmlFor={id} className="text-sm font-medium text-ink">
+      <label htmlFor={id} className="block text-sm font-medium text-ink">
         {label}
       </label>
       {hint ? <p className="mt-0.5 text-xs text-ink-muted">{hint}</p> : null}
@@ -72,7 +72,7 @@ function TextField({ id, label, hint, value, onChange, ...inputProps }) {
 function TextAreaField({ id, label, hint, value, onChange, rows = 4, ...textareaProps }) {
   return (
     <div>
-      <label htmlFor={id} className="text-sm font-medium text-ink">
+      <label htmlFor={id} className="block text-sm font-medium text-ink">
         {label}
       </label>
       {hint ? <p className="mt-0.5 text-xs text-ink-muted">{hint}</p> : null}
@@ -243,7 +243,7 @@ function CampaignFormBody({ isEdit, campaignId, initial, onSaved, onCancel }) {
       </div>
 
       <div>
-        <label htmlFor="campaign-status" className="text-sm font-medium text-ink">
+        <label htmlFor="campaign-status" className="block text-sm font-medium text-ink">
           Status
         </label>
         <select

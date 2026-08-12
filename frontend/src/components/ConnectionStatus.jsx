@@ -27,11 +27,11 @@ export default function ConnectionStatus({ status, onRetry }) {
   const { label, chip, dot } = PRESENTATION[status] ?? PRESENTATION.checking
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <span
         role="status"
         aria-live="polite"
-        className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${chip}`}
+        className={`inline-flex items-center gap-2 rounded-sm border px-2 py-1 text-[11px] font-medium ${chip}`}
       >
         <span className={`size-1.5 rounded-full ${dot}`} aria-hidden="true" />
         {label}
@@ -41,7 +41,7 @@ export default function ConnectionStatus({ status, onRetry }) {
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-sm border border-control-line bg-elevated px-2.5 py-1.5 text-[11px] font-medium text-ink-soft transition-colors duration-(--motion-control) hover:border-ink-muted hover:text-ink"
         >
           <RefreshCw size={13} aria-hidden="true" />
           Retry

@@ -1,78 +1,64 @@
-import { Activity } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
 import { NAV_ITEMS } from '../lib/navigation'
+import ConnectionStatus from './ConnectionStatus'
 import MobileNav from './MobileNav'
-
-const ITEM_BASE = 'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm transition-colors'
+import Wordmark from './Wordmark'
 
 /**
- * Desktop sidebar: brand row plus the full persistent nav. On small screens
- * the vertical nav list is hidden in favor of `MobileNav`'s drawer, so every
- * item — active or planned — stays reachable instead of being clipped by a
- * horizontally-scrolling strip that only showed the first few labels.
+ * Desktop navigation rail: the wordmark, the persistent nav, and the backend
+ * indicator parked at the bottom. On small screens the vertical list is
+ * hidden in favour of `MobileNav`'s drawer, so every destination stays
+ * reachable instead of being clipped by a horizontally-scrolling strip.
  *
- * The subtitle is allowed to wrap instead of truncating: at the previous
- * `w-64` width "Message & Survey Intelligence" clipped with an ellipsis even
- * on desktop, where there was no space pressure to justify it.
+ * The active item is marked with a rule and a tonal wash rather than a filled
+ * pill. A pill reads as a button — something you press to make it happen —
+ * which is the wrong signal for "you are already here", and at the previous
+ * width the lavender block was the loudest thing on every screen.
+ *
+ * Health lives here rather than in a page header because it is telemetry: a
+ * visitor needs it only when something is wrong, and then it is the first
+ * thing they look for. It stays a `role="status"` live region either way.
+ *
+ * @param {{health?: {status: string, refresh?: () => void}}} props
  */
-export default function Sidebar() {
+export default function Sidebar({ health }) {
   return (
-    <aside className="border-b border-line bg-surface lg:sticky lg:top-0 lg:h-screen lg:w-72 lg:shrink-0 lg:border-r lg:border-b-0">
-      <div className="flex items-center gap-3 px-5 py-4 lg:border-b lg:border-line">
-        <span
-          className="grid size-9 shrink-0 place-items-center rounded-md bg-accent text-white"
-          aria-hidden="true"
-        >
-          <Activity size={18} strokeWidth={2.25} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold tracking-tight text-ink">
-            CivicPulse
-          </span>
-          <span className="block text-xs leading-snug text-ink-muted">
-            Message &amp; Survey Intelligence
-          </span>
-        </span>
-        <MobileNav />
+    <aside className="border-b border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[248px] lg:shrink-0 lg:flex-col lg:border-r lg:border-b-0">
+      <div className="flex items-center gap-3 px-5 py-3.5 lg:border-b lg:border-line">
+        <Wordmark />
+        <MobileNav health={health} />
       </div>
 
-      <nav aria-label="Primary" className="hidden px-3 pb-3 lg:block lg:py-4">
-        <ul className="flex flex-col gap-1">
+      <nav aria-label="Primary" className="hidden px-3 py-4 lg:block lg:flex-1">
+        <ul className="flex flex-col gap-0.5">
           {NAV_ITEMS.map(({ label, icon: Icon, to, end }) => (
             <li key={label}>
-              {to ? (
-                <NavLink
-                  to={to}
-                  end={end}
-                  className={({ isActive }) =>
-                    `${ITEM_BASE} ${
-                      isActive
-                        ? 'bg-accent-soft font-medium text-accent'
-                        : 'text-ink-soft hover:bg-surface-muted hover:text-ink'
-                    }`
-                  }
-                >
-                  <Icon size={16} aria-hidden="true" />
-                  <span>{label}</span>
-                </NavLink>
-              ) : (
-                <span
-                  className={`${ITEM_BASE} cursor-default text-ink-muted`}
-                  aria-disabled="true"
-                  title="Planned for a later phase"
-                >
-                  <Icon size={16} aria-hidden="true" />
-                  <span>{label}</span>
-                  <span className="ml-auto rounded border border-line px-1.5 py-px text-[10px] tracking-wide text-ink-muted uppercase">
-                    Later
-                  </span>
-                </span>
-              )}
+              <NavLink
+                to={to}
+                end={end}
+                className={({ isActive }) =>
+                  `flex items-center gap-2.5 border-l-2 py-2 pr-3 pl-3 text-sm transition-colors duration-(--motion-control) ${
+                    isActive
+                      ? 'border-accent bg-accent-soft/60 font-medium text-accent'
+                      : 'border-transparent text-ink-soft hover:bg-surface-muted hover:text-ink'
+                  }`
+                }
+              >
+                <Icon size={16} aria-hidden="true" />
+                <span>{label}</span>
+              </NavLink>
             </li>
           ))}
         </ul>
       </nav>
+
+      {/* Desktop only: the drawer carries its own copy for small screens. */}
+      {health ? (
+        <div className="hidden border-t border-line px-4 py-3 lg:block">
+          <ConnectionStatus status={health.status} onRetry={health.refresh} />
+        </div>
+      ) : null}
     </aside>
   )
 }

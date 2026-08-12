@@ -15,7 +15,7 @@ describe('MobileNav', () => {
     expect(screen.queryByRole('navigation', { name: 'Primary' })).not.toBeInTheDocument()
   })
 
-  it('opens a drawer listing every navigation item, including planned ones', () => {
+  it('opens a drawer listing every navigation item', () => {
     render(
       <MemoryRouter>
         <MobileNav />
@@ -30,13 +30,11 @@ describe('MobileNav', () => {
       'Activity',
       'Messages',
       'Surveys',
-      'Insights',
     ]) {
-      expect(within(nav).getByText(label)).toBeInTheDocument()
+      expect(within(nav).getByRole('link', { name: label })).toBeInTheDocument()
     }
-    // One, not two: Surveys became a real route in Phase 3B, leaving only
-    // Insights as a planned placeholder.
-    expect(within(nav).getAllByText('Later')).toHaveLength(1)
+    // No placeholders: every item in the drawer is a route you can reach.
+    expect(within(nav).queryByText('Later')).not.toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'Surveys' })).toHaveAttribute('href', '/surveys')
   })
 

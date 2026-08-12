@@ -1,8 +1,5 @@
 import { useState } from 'react'
-import { FileWarning } from 'lucide-react'
-
 import ActivityLedger from '../components/ActivityLedger'
-import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
 import LoadingState from '../components/LoadingState'
 import Pagination from '../components/Pagination'
@@ -75,11 +72,18 @@ export default function ActivityPage() {
       {status === 'error' ? <ErrorState message={error} onRetry={refresh} /> : null}
 
       {status === 'ready' && data.items.length === 0 ? (
-        <EmptyState
-          icon={FileWarning}
-          title="No activity yet"
-          description="Activity appears here as campaigns and audience segments are created and changed."
-        />
+        /*
+          A ledger with nothing in it is still a ledger. `EmptyState` draws a
+          bordered, dashed panel with a boxed icon — the dashboard-card
+          language this page was moved away from, and at 1440px it stretched a
+          two-line message across the full workspace. A rule and a sentence at
+          the ledger's own measure says the same thing without pretending to
+          be a component.
+        */
+        <p className="max-w-(--measure-prose) border-t border-line py-8 text-sm text-ink-soft">
+          <span className="font-medium text-ink">No activity yet.</span> Activity appears here as
+          campaigns and audience segments are created and changed.
+        </p>
       ) : null}
 
       {status === 'ready' && data.items.length > 0 ? (

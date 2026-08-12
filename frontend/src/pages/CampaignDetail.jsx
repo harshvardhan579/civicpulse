@@ -243,7 +243,7 @@ export default function CampaignDetail() {
             />
           </div>
         ) : (
-          <ul className="mt-1 border-t border-line">
+          <ul aria-label="Audience segments" className="mt-1 border-t border-line">
             {campaign.segments.map((segment) => (
               <SegmentCard
                 readOnly={readOnly}

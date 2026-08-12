@@ -113,7 +113,15 @@ export default function MessageStudio() {
   const readOnly = isReadOnly(campaign.data)
   const maxSegments = settings?.max_segments_per_run ?? 3
   const maxVariants = settings?.max_variants_per_segment ?? 2
-  const maxProviderCalls = settings?.max_provider_calls_per_run ?? 3
+  // No local default. `max_segments_per_run` and `max_variants_per_segment`
+  // fall back because they bound *controls* and a wrong bound is corrected the
+  // moment config lands. This one is printed as a statement of fact about the
+  // backend, so when config has not reported it there is nothing truthful to
+  // say and the clause is omitted instead of guessed.
+  const maxProviderCalls =
+    typeof settings?.max_provider_calls_per_run === 'number'
+      ? settings.max_provider_calls_per_run
+      : null
   const configured = settings?.configured === true
   const segments = campaign.data?.segments ?? []
   const totalVariants = segmentIds.length * variantsPerSegment
@@ -548,7 +556,10 @@ export default function MessageStudio() {
                 </Chip>{' '}
                 <span className="tabular ml-1 text-xs text-ink-muted">
                   {segmentIds.length} segment{segmentIds.length === 1 ? '' : 's'} ×{' '}
-                  {variantsPerSegment} · at most {maxProviderCalls} provider calls
+                  {variantsPerSegment}
+                  {maxProviderCalls === null
+                    ? null
+                    : ` · at most ${maxProviderCalls} provider calls`}
                 </span>
               </p>
               {configured ? (

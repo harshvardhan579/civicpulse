@@ -134,6 +134,42 @@ describe('Message Studio — page structure', () => {
   })
 })
 
+describe('Message Studio — provider-call disclosure', () => {
+  it('states the provider-call bound the config actually reported', async () => {
+    mockApi()
+    renderStudio()
+
+    fireEvent.click(await screen.findByLabelText(/Daily Transit Riders/))
+    // `max_provider_calls_per_run` on MessageStudioConfigResponse, sourced from
+    // MAX_PROVIDER_CALLS in app/ai/versions.py. It is a per-run bound because
+    // all three stages are batched, so it does not scale with the selection.
+    expect(screen.getByText(/at most 3 provider calls/)).toBeInTheDocument()
+  })
+
+  it('tracks the reported bound rather than a hardcoded number', async () => {
+    mockApi({ config: { ...CONFIG_FAKE, max_provider_calls_per_run: 2 } })
+    renderStudio()
+
+    fireEvent.click(await screen.findByLabelText(/Daily Transit Riders/))
+    expect(screen.getByText(/at most 2 provider calls/)).toBeInTheDocument()
+    expect(screen.queryByText(/at most 3 provider calls/)).not.toBeInTheDocument()
+  })
+
+  it('claims no provider-call bound before the config has reported one', async () => {
+    // A resolved campaign with a still-pending config is reachable: the two
+    // requests are independent. The count must not be asserted from a local
+    // default in that window — an unsourced "3" is a claim we cannot support.
+    api.getMessageStudioConfig.mockImplementation(() => new Promise(() => {}))
+    api.listCampaigns.mockResolvedValue(CAMPAIGN_LIST)
+    api.getCampaign.mockResolvedValue(CAMPAIGN)
+    api.listMessageRuns.mockResolvedValue(RUN_LIST)
+    renderStudio()
+
+    await screen.findByLabelText(/Daily Transit Riders/)
+    expect(screen.queryByText(/provider calls/)).not.toBeInTheDocument()
+  })
+})
+
 describe('Message Studio — provider configuration', () => {
   it('labels the fake provider as a deterministic demo', async () => {
     mockApi()

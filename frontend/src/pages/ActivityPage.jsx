@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { FileWarning } from 'lucide-react'
 
-import ActivityItem from '../components/ActivityItem'
+import ActivityLedger from '../components/ActivityLedger'
 import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
 import LoadingState from '../components/LoadingState'
@@ -60,7 +60,7 @@ export default function ActivityPage() {
             id="activity-event-type"
             value={eventType}
             onChange={(event) => setEventType(event.target.value)}
-            className="rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent"
+            className="min-h-11 rounded-sm border border-control-line bg-elevated px-3 py-2 text-sm text-ink transition-colors duration-(--motion-control) hover:border-ink-muted focus:border-accent"
           >
             {EVENT_TYPE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -84,11 +84,7 @@ export default function ActivityPage() {
 
       {status === 'ready' && data.items.length > 0 ? (
         <>
-          <ul className="divide-y divide-line rounded-lg border border-line bg-surface px-5">
-            {data.items.map((event) => (
-              <ActivityItem key={event.id} event={event} />
-            ))}
-          </ul>
+          <ActivityLedger events={data.items} />
           <Pagination
             total={data.total}
             limit={data.limit}

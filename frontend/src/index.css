@@ -172,13 +172,50 @@
     border-radius: 3px;
   }
 
-  /* On a filled civic-blue control the ring would sit accent-on-accent. A
-     white separating ring underneath restores the contrast without adding a
-     second outline or shifting layout: `box-shadow` does not participate in
-     layout, and the outline still renders outside it. Scoped to elements that
-     opt in, so nothing else grows a halo. */
-  .focus-on-fill:focus-visible {
+}
+
+/* Filled actions.
+ *
+ * These carry their colour *and* their focus treatment in one class, which is
+ * the whole point. Phase 2 fixed filled-control focus visibility with a
+ * separate `focus-on-fill` class, and that left the fix opt-in: a filled
+ * background could be applied without it, and the resulting ring would be
+ * accent-on-accent at 1.00:1 — invisible — with nothing to catch it.
+ *
+ * Colour only, deliberately. The thirteen filled controls in this app use four
+ * different padding pairs, so folding size in here would silently restyle
+ * them; callers keep their own spacing utilities and cannot obtain the fill
+ * without the focus behaviour that has to accompany it.
+ */
+@layer components {
+  .action-filled,
+  .action-destructive {
+    color: #fff;
+  }
+
+  /* Sits in the outline's 2px offset gap: 9.06:1 against the fill on one side
+     and against the ring on the other. `box-shadow` does not participate in
+     layout, so focusing a button never moves anything. */
+  .action-filled:focus-visible,
+  .action-destructive:focus-visible {
     box-shadow: 0 0 0 2px var(--color-elevated);
+  }
+
+  .action-filled {
+    background-color: var(--color-accent);
+  }
+
+  .action-filled:hover:not(:disabled) {
+    background-color: var(--color-accent-hover);
+  }
+
+  .action-destructive {
+    background-color: var(--color-caution);
+  }
+
+  .action-destructive:hover:not(:disabled) {
+    /* Matches the previous `hover:bg-caution/90`. */
+    background-color: color-mix(in srgb, var(--color-caution) 90%, transparent);
   }
 
   /* Reduced motion, stated once and deliberately narrow. It removes duration

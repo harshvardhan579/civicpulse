@@ -164,7 +164,7 @@ export default function SurveyWorkspace() {
                   <button
                     type="button"
                     onClick={() => setImportOpen(true)}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-md focus-on-fill bg-accent px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-md action-filled px-3.5 py-2 text-sm font-medium transition-colors"
                   >
                     <Upload size={14} aria-hidden="true" />
                     Import CSV
@@ -210,7 +210,7 @@ export default function SurveyWorkspace() {
                   <button
                     type="button"
                     onClick={() => setImportOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-md focus-on-fill bg-accent px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+                    className="inline-flex items-center gap-1.5 rounded-md action-filled px-3.5 py-2 text-sm font-medium transition-colors"
                   >
                     <Upload size={14} aria-hidden="true" />
                     Import CSV

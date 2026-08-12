@@ -67,7 +67,7 @@ export default function CampaignsList() {
         </div>
         <Link
           to="/campaigns/new"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-md focus-on-fill bg-accent px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md action-filled px-3.5 py-2 text-sm font-medium transition-colors"
         >
           <Plus size={15} aria-hidden="true" />
           New campaign
@@ -135,7 +135,7 @@ export default function CampaignsList() {
             hasFilters ? undefined : (
               <Link
                 to="/campaigns/new"
-                className="inline-flex rounded-md focus-on-fill bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+                className="inline-flex rounded-md action-filled px-3 py-2 text-sm font-medium transition-colors"
               >
                 New campaign
               </Link>

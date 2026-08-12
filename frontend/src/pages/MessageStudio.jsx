@@ -354,7 +354,7 @@ export default function MessageStudio() {
                 <button
                   type="submit"
                   disabled={isRunning || segmentIds.length === 0 || readOnly}
-                  className="inline-flex items-center gap-2 rounded-md focus-on-fill bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-md action-filled px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <Sparkles size={15} aria-hidden="true" />
                   {isRunning ? 'Running the bounded workflow…' : 'Generate and evaluate'}

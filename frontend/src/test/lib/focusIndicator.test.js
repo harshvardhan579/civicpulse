@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import process from 'node:process'
 
 import { describe, expect, it } from 'vitest'
@@ -55,36 +56,62 @@ describe('focus ring colour does not depend on the focused element', () => {
   })
 })
 
-describe('filled controls carry a separating layer', () => {
-  it('defines a separator for controls whose own fill is the accent', () => {
-    // An accent ring on an accent button is 1:1 — invisible. The white layer
-    // sits in the outline's 2px offset gap, giving 9.06:1 on both sides.
-    const rule = block('.focus-on-fill:focus-visible {')
-    expect(rule).toMatch(/box-shadow:\s*0 0 0 2px var\(--color-elevated\)/)
+describe('filled actions cannot bypass their focus treatment', () => {
+  // Discovered, not listed. The previous version of this test named twelve
+  // files, which protected exactly those twelve: a filled button added to a
+  // thirteenth file would have shipped with a 1.00:1 focus ring and nothing
+  // would have failed.
+  function sourceFiles(dir = 'src', found = []) {
+    for (const entry of readdirSync(resolve(process.cwd(), dir), { withFileTypes: true })) {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) sourceFiles(path, found)
+      else if (/\.jsx?$/.test(entry.name) && !path.includes(join('src', 'test'))) found.push(path)
+    }
+    return found
+  }
+
+  it('finds frontend source files to check', () => {
+    expect(sourceFiles().length).toBeGreaterThan(30)
   })
 
-  it('is applied to every filled accent and destructive control', () => {
-    const sources = [
-      'src/pages/CampaignsList.jsx',
-      'src/pages/Overview.jsx',
-      'src/pages/CampaignDetail.jsx',
-      'src/pages/CampaignForm.jsx',
-      'src/pages/MessageStudio.jsx',
-      'src/pages/SurveyWorkspace.jsx',
-      'src/pages/SurveyDatasetDetail.jsx',
-      'src/components/SurveyDatasetCard.jsx',
-      'src/components/ImportSurveyDialog.jsx',
-      'src/components/EditVariantDialog.jsx',
-      'src/components/SegmentFormDialog.jsx',
-      'src/components/ConfirmDialog.jsx',
-    ]
-    for (const file of sources) {
+  it('defines the fill and its focus separator in the same class', () => {
+    // Inseparable by construction: a caller cannot take the background
+    // without also taking the :focus-visible rule that makes it usable.
+    expect(css).toMatch(/\.action-filled\s*\{[^}]*background-color:\s*var\(--color-accent\)/)
+    expect(css).toMatch(
+      /\.action-filled:focus-visible,\s*\n?\s*\.action-destructive:focus-visible\s*\{[^}]*box-shadow:\s*0 0 0 2px var\(--color-elevated\)/,
+    )
+    expect(css).toMatch(/\.action-destructive\s*\{[^}]*background-color:\s*var\(--color-caution\)/)
+  })
+
+  it('has no source file applying a filled background directly', () => {
+    const offenders = []
+    for (const file of sourceFiles()) {
       const source = read(file)
-      const filled = source.match(/\bbg-(accent|caution) px-/g) ?? []
-      const guarded = source.match(/focus-on-fill bg-(accent|caution) px-/g) ?? []
-      expect(guarded.length, `${file} leaves a filled control without a focus separator`).toBe(
-        filled.length,
-      )
+      // A raw `bg-accent px-…` / `bg-caution px-…` is the shape of a filled
+      // action styled without the centralized class.
+      if (/\bbg-(accent|caution) px-/.test(source)) offenders.push(file)
+    }
+    expect(offenders, 'these files style a filled action without .action-filled').toEqual([])
+  })
+
+  it('has no source file still carrying the retired opt-in class', () => {
+    const offenders = sourceFiles().filter((file) => read(file).includes('focus-on-fill'))
+    expect(offenders).toEqual([])
+  })
+
+  it('keeps every filled action a real button or link', () => {
+    // The class is presentation only; it must never have become a component
+    // that changes what the element is.
+    for (const file of sourceFiles()) {
+      const source = read(file)
+      for (const match of source.matchAll(/action-(filled|destructive)/g)) {
+        const before = source.slice(Math.max(0, match.index - 400), match.index)
+        expect(
+          /<(button|Link|a)\b/.test(before),
+          `${file}: action-${match[1]} applied to something that is not a button or link`,
+        ).toBe(true)
+      }
     }
   })
 })

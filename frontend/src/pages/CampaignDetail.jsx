@@ -124,7 +124,7 @@ export default function CampaignDetail() {
                 </Chip>
               ) : null}
             </div>
-            <h1 className="mt-2.5 text-xl font-semibold tracking-tight break-words text-ink">
+            <h1 className="mt-2.5 font-serif text-2xl font-normal tracking-tight break-words text-ink">
               {campaign.title}
             </h1>
             <p className="mt-1 text-sm text-ink-soft">

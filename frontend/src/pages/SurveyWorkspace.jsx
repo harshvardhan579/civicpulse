@@ -89,7 +89,7 @@ export default function SurveyWorkspace() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-ink">Survey Intelligence</h1>
+          <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">Survey Intelligence</h1>
           <p className="mt-1 max-w-2xl text-sm text-ink-soft">
             Import synthetic civic feedback, estimate sentiment with a versioned analyzer, and
             preserve human corrections{' '}

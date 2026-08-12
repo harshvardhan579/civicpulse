@@ -139,7 +139,7 @@ export default function SurveyDatasetDetail() {
       {/* --- Header ------------------------------------------------------- */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-ink">{data.name}</h1>
+          <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">{data.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
             <span className="inline-flex items-center gap-1">
               <FileText size={12} aria-hidden="true" />

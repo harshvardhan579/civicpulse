@@ -77,7 +77,7 @@ export default function RunHeader({ run }) {
         ) : null}
       </div>
 
-      <h1 className="mt-2.5 text-xl font-semibold tracking-tight break-words text-ink">
+      <h1 className="mt-2.5 font-serif text-2xl font-normal tracking-tight break-words text-ink">
         {snapshot.campaign_title ?? 'Message run'}
       </h1>
       <p className="mt-1 text-sm text-ink-soft">

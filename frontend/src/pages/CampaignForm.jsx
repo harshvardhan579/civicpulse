@@ -83,7 +83,7 @@ export default function CampaignForm() {
 
   return (
     <div className="max-w-3xl">
-      <h1 className="text-xl font-semibold tracking-tight text-ink">
+      <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">
         {isEdit ? 'Edit campaign' : 'New campaign'}
       </h1>
       <p className="mt-1 text-sm text-ink-soft">

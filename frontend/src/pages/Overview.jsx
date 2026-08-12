@@ -26,7 +26,7 @@ export default function Overview() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-ink">Overview</h1>
+        <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">Overview</h1>
         <p className="mt-1 text-sm text-ink-soft">
           A snapshot of the synthetic campaign workspace, computed from the current database state.
         </p>

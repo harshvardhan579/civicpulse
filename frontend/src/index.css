@@ -1,5 +1,21 @@
 @import 'tailwindcss';
 
+/* Typefaces, bundled with the application rather than fetched at runtime.
+   Fontsource ships the OFL-1.1 originals as npm packages; the `latin-*`
+   entrypoints carry only the Latin subset, so no Cyrillic or Greek block is
+   downloaded for an English-only interface. Every weight imported here is one
+   the interface actually uses — 400/500/600 mirror `font-normal`,
+   `font-medium` and `font-semibold`, which are the only weight utilities in
+   the codebase.
+
+   Self-hosted on purpose: a civic tool that promises survey text never leaves
+   the machine should not make every visitor's browser announce itself to a
+   third-party font host to render a page. */
+@import '@fontsource/source-sans-3/latin-400.css';
+@import '@fontsource/source-sans-3/latin-500.css';
+@import '@fontsource/source-sans-3/latin-600.css';
+@import '@fontsource/source-serif-4/latin-400.css';
+
 /* Never scan build output. Inside the container the repository .gitignore is
    absent, so Tailwind's automatic source detection would otherwise re-ingest
    class names from a previous `dist/`, making the CSS depend on build order. */
@@ -7,43 +23,93 @@
 
 /* Design tokens. Tailwind v4 reads `@theme` directly — there is no
    tailwind.config.js and no PostCSS step in this project.
-   Direction: warm off-white canvas, near-navy ink, one restrained indigo
-   accent. No gradients, no glass, no neon. */
+
+   Direction: a civic research desk. Warm paper, ink, one restrained civic
+   blue, and a small oxide accent for findings. No gradients, no glass, no
+   neon. Every foreground value below was measured against every surface it is
+   used on; the ratios are recorded beside each one. */
 @theme {
-  --color-canvas: #f7f6f3;
-  --color-surface: #ffffff;
-  --color-surface-muted: #fbfaf8;
+  /* --- Paper ---------------------------------------------------------- */
+  --color-canvas: #f3f0e9;
+  --color-surface: #fcfbf8;
+  --color-elevated: #ffffff;
+  --color-surface-muted: #f8f6f1;
 
-  --color-line: #e6e3dc;
-  --color-line-strong: #d4cfc5;
+  /* Rules. Decorative separators, not control boundaries — see
+     --color-control-line for anything a user has to aim at. */
+  --color-line: #d8d2c7;
+  --color-line-strong: #beb6a8;
 
-  --color-ink: #161c2b;
-  --color-ink-soft: #414a5e;
-  --color-ink-muted: #6d7488;
+  /* --- Ink ------------------------------------------------------------ */
+  --color-ink: #1c2633; /* 13.4:1 on canvas */
+  --color-ink-soft: #495566; /* 6.7:1 on canvas */
+  /* Darkened from the proposed #697382, which measured 4.22:1 on canvas and
+     failed AA for normal text. #626c7a keeps the hue and reaches 4.68:1. */
+  --color-ink-muted: #626c7a; /* 4.7:1 on canvas */
 
-  --color-accent: #4038a8;
-  --color-accent-hover: #332c8c;
-  --color-accent-soft: #eeeefb;
+  /* --- Civic blue ----------------------------------------------------- */
+  --color-accent: #214b73; /* 8.0:1 on canvas; 9.1:1 white-on-accent */
+  --color-accent-hover: #173a56; /* 10.4:1 on canvas */
+  --color-accent-soft: #e7eef3;
 
-  --color-positive: #1a6f52;
-  --color-positive-soft: #e7f2ed;
-  --color-caution: #9a4b1f;
-  --color-caution-soft: #fbeee4;
+  /* Findings and corrections — a human has touched this, or the deterministic
+     check has something to say about it. Deliberately not the accent, so
+     "the system did something" never looks like "you can click this". */
+  --color-oxide: #a14d32; /* 5.1:1 on canvas */
+  --color-oxide-soft: #f7ece7;
+
+  --color-positive: #2d6a4f; /* 5.6:1 on canvas */
+  --color-positive-soft: #e6efe9;
+  --color-caution: #8a541e; /* 5.5:1 on canvas */
+  --color-caution-soft: #f7eddf;
+
+  /* Boundary for anything a user aims at — inputs, selects, secondary
+     buttons. WCAG 1.4.11 wants 3:1 for the edge that identifies a control,
+     which the paper rules above do not reach (line-strong is 1.8:1). */
+  --color-control-line: #7c8492; /* 3.3:1 on canvas, 3.6:1 on surface */
 
   /* Sentiment. A separate scale from positive/caution because these three
      must be distinguishable from each other, and because "negative sentiment"
-     is a finding, not an application warning. Each meets 4.5:1 on --color-surface,
-     and every use is paired with a label and an icon — colour is never the
-     only carrier of meaning. */
-  --color-sentiment-positive: #1a6f52;
+     is a finding, not an application warning. Carried over unchanged from the
+     previous palette and re-measured against the new paper: each still clears
+     4.5:1 on canvas, surface and elevated, and every use is paired with a
+     label and an icon — colour is never the only carrier of meaning. */
+  --color-sentiment-positive: #1a6f52; /* 5.4:1 on canvas */
   --color-sentiment-positive-soft: #e7f2ed;
-  --color-sentiment-neutral: #8a6206;
+  --color-sentiment-neutral: #8a6206; /* 4.8:1 on canvas */
   --color-sentiment-neutral-soft: #fbf2dd;
-  --color-sentiment-negative: #a8332c;
+  --color-sentiment-negative: #a8332c; /* 5.8:1 on canvas */
   --color-sentiment-negative-soft: #fbeae8;
 
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, sans-serif;
+  /* --- Type ----------------------------------------------------------- */
+  /* Source Sans 3 carries the interface: controls, metadata, tables, forms.
+     Source Serif 4 is reserved for page titles and the few editorial headings
+     where a document voice is the point. The fallbacks are real stacks, not
+     decoration — if the bundled file fails, the page stays readable. */
+  --font-sans: 'Source Sans 3', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-serif: 'Source Serif 4', ui-serif, Georgia, Cambria,
+    'Times New Roman', Times, serif;
+
+  /* --- Measure -------------------------------------------------------- */
+  --measure-prose: 68ch;
+  --measure-note: 84ch;
+
+  /* --- Radius --------------------------------------------------------- */
+  /* Down from the previous softer values. A research desk has edges. */
+  --radius-sm: 3px;
+  --radius-md: 6px;
+
+  /* --- Elevation ------------------------------------------------------ */
+  /* Exactly one shadow, and it is for things that genuinely float. Ordinary
+     panels are separated by a rule or a tonal surface, never by a shadow. */
+  --shadow-dialog: 0 12px 32px -12px rgb(28 38 51 / 0.28),
+    0 2px 8px -2px rgb(28 38 51 / 0.12);
+
+  /* --- Motion --------------------------------------------------------- */
+  /* State feedback only: colour, border, opacity. Nothing moves on the page
+     to be noticed. */
+  --motion-control: 140ms;
 }
 
 @layer base {
@@ -59,10 +125,41 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* A single, consistent, high-contrast focus ring across the shell. */
+  /* Figures line up in columns wherever they are compared — counts,
+     percentages, confidence, tokens, dates. Applied to the elements that
+     carry numbers rather than globally, so ordinary prose keeps proportional
+     digits. */
+  table,
+  time,
+  data,
+  output,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+  }
+
+  /* A single, consistent, high-contrast focus ring across the shell.
+     7.96:1 against canvas. */
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
     border-radius: 3px;
+  }
+
+  /* Reduced motion, stated once and deliberately narrow. It removes duration
+     and iteration from transitions and animations, which is what a user
+     asking for reduced motion wants — and leaves `scroll-behavior`, focus,
+     and dialog behaviour alone, because a blanket `!important` reset on
+     everything is what breaks smooth-scroll containers and focus restoration.
+     `LoadingState` keeps its own `motion-reduce:animate-none` for the spinner
+     it owns. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }

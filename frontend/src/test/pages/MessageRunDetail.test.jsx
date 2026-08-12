@@ -761,3 +761,93 @@ describe('Technical provenance', () => {
     expect(within(details).getByText('Not recorded')).toBeInTheDocument()
   })
 })
+
+describe('Workflow state wording', () => {
+  /** Every workflow row's rendered text, e.g. "Complete · 4 variants generated". */
+  function workflowRows() {
+    const trace = screen.getByText('Bounded AI workflow').closest('section')
+    return within(trace)
+      .getAllByRole('listitem')
+      .map((row) => row.querySelector('p').textContent.trim())
+  }
+
+  it('never repeats the state word as its own detail', async () => {
+    api.getMessageRun.mockResolvedValue(
+      run({
+        status: 'failed',
+        variants: [],
+        variant_count: 0,
+        error_code: 'provider_error',
+        error_message: 'The AI provider could not complete this request.',
+      }),
+    )
+    renderRun()
+
+    await screen.findByText('Bounded AI workflow')
+    for (const row of workflowRows()) {
+      expect(row).not.toMatch(/Not reached · Not reached/)
+      expect(row).not.toMatch(/Did not complete · Stage did not complete/)
+      // No row may restate its own state word after the separator.
+      const [state, detail] = row.split(' · ')
+      if (detail) expect(detail.toLowerCase()).not.toBe(state.toLowerCase())
+    }
+  })
+
+  it('drops the redundant critique detail on a partial run but keeps the real one', async () => {
+    api.getMessageRun.mockResolvedValue(
+      run({
+        status: 'partial',
+        variants: [variant({ critique: null, workflow_status: 'generated' })],
+        variant_count: 1,
+        error_code: 'provider_error',
+        error_message: 'The AI provider could not complete this request.',
+      }),
+    )
+    renderRun()
+
+    await screen.findByText('Bounded AI workflow')
+    const rows = workflowRows()
+    // Critique failed: the state word alone, with nothing restating it.
+    expect(rows[1]).toBe('Did not complete')
+    // Generation still carries its genuinely informative count.
+    expect(rows[0]).toBe('Complete · 1 variant generated')
+  })
+
+  it('keeps a meaningful detail when the revision stage did not complete', async () => {
+    api.getMessageRun.mockResolvedValue(
+      run({
+        status: 'partial',
+        variants: [
+          variant({ revision_requested: true, revised_text: null, workflow_status: 'critiqued' }),
+          variant({ id: 'v8', variant_index: 2, revision_requested: true, revised_text: null }),
+        ],
+        variant_count: 2,
+        error_code: 'provider_error',
+        error_message: 'The AI provider could not complete this request.',
+      }),
+    )
+    renderRun()
+
+    await screen.findByText('Bounded AI workflow')
+    const revision = workflowRows()[3]
+    expect(revision).toMatch(/^Did not complete · /)
+    // The count survives; the restating tail does not.
+    expect(revision).toContain('2')
+    expect(revision).not.toMatch(/stage did not complete/i)
+  })
+
+  it('states a running run has nothing recorded, without doubling the phrase', async () => {
+    api.getMessageRun.mockResolvedValue(
+      run({ status: 'running', is_stale: true, finished_at: null, variants: [], variant_count: 0 }),
+    )
+    renderRun()
+
+    await screen.findByText('Bounded AI workflow')
+    const rows = workflowRows()
+    expect(rows[0]).toBe('Not reached')
+    // The run-level chips and the "Finished" summary already say it is
+    // unfinished; the workflow row must not repeat that as a second phrase.
+    expect(rows[0]).not.toMatch(/Not finished/)
+    expect(screen.getByText('Not finished')).toBeInTheDocument()
+  })
+})

@@ -77,7 +77,8 @@ export default function WorkflowTrace({ run }) {
               <span className={`font-medium ${STATE_TONE[stage.state] ?? 'text-ink-soft'}`}>
                 {STATE_LABEL[stage.state] ?? stage.state}
               </span>
-              <span className="text-ink-muted"> · {stage.detail}</span>
+              {/* Only when the detail adds a fact the state word does not. */}
+              {stage.detail ? <span className="text-ink-muted"> · {stage.detail}</span> : null}
             </p>
           </li>
         ))}

@@ -78,7 +78,12 @@ export function groupBySegment(variants = []) {
  * Derive the five workflow stages from stored data.
  *
  * `state` is one of: complete | skipped | partial | failed | pending | waiting.
- * `detail` is short factual text — never a fabricated timestamp.
+ * `detail` is short factual text — never a fabricated timestamp — and is
+ * **null when the state word already says everything there is to say**. The
+ * renderer prints `state · detail`, so a detail that restates its own state
+ * produced "Not reached · Not reached" and "Did not complete · Stage did not
+ * complete". A detail earns its place only by adding a fact the state does
+ * not carry, such as a count.
  */
 export function deriveStages(run) {
   const variants = run?.variants ?? []
@@ -97,7 +102,10 @@ export function deriveStages(run) {
       ? { state: 'complete', detail: `${total} variant${total === 1 ? '' : 's'} generated` }
       : {
           state: status === 'running' ? 'pending' : 'failed',
-          detail: status === 'running' ? 'Not finished' : 'No variants produced',
+          // A running run's "not finished" is already carried by the status
+          // chip and the header's Finished fact; repeating it here says
+          // nothing new beside "Not reached".
+          detail: status === 'running' ? null : 'No variants produced',
         }
 
   let critique
@@ -106,10 +114,7 @@ export function deriveStages(run) {
   } else if (critiqued > 0) {
     critique = { state: 'partial', detail: `${critiqued} of ${total} critiqued` }
   } else {
-    critique = {
-      state: total > 0 ? 'failed' : 'pending',
-      detail: total > 0 ? 'Stage did not complete' : 'Not reached',
-    }
+    critique = { state: total > 0 ? 'failed' : 'pending', detail: null }
   }
 
   const claimCheck =
@@ -121,7 +126,7 @@ export function deriveStages(run) {
               ? `${flaggedOriginals} variant${flaggedOriginals === 1 ? '' : 's'} with values absent from the brief`
               : 'No unsupported digit-based values detected',
         }
-      : { state: 'pending', detail: 'Not reached' }
+      : { state: 'pending', detail: null }
 
   let revision
   if (revisionRequested === 0 && critiqued === total && total > 0) {
@@ -132,11 +137,15 @@ export function deriveStages(run) {
       detail: `${revised} revised once${revisionRequested === total ? '' : ` of ${total}`}`,
     }
   } else if (revisionRequested > 0 && revised === 0) {
-    revision = { state: 'failed', detail: `${revisionRequested} requested, stage did not complete` }
+    revision = {
+      state: 'failed',
+      // The count is the fact worth keeping; the tail merely restated "failed".
+      detail: `revision was requested for ${revisionRequested} variant${revisionRequested === 1 ? '' : 's'}`,
+    }
   } else if (revisionRequested > 0) {
     revision = { state: 'partial', detail: `${revised} of ${revisionRequested} revised` }
   } else {
-    revision = { state: 'pending', detail: 'Not reached' }
+    revision = { state: 'pending', detail: null }
   }
 
   const review =

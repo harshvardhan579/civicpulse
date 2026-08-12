@@ -69,7 +69,7 @@ export default function ConfirmDialog({
           type="button"
           onClick={handleConfirm}
           disabled={isConfirming}
-          className="rounded-md bg-caution px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-caution/90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-md focus-on-fill bg-caution px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-caution/90 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isConfirming ? 'Deleting…' : confirmLabel}
         </button>

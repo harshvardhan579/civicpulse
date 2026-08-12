@@ -135,7 +135,7 @@ export default function CampaignDetail() {
           <div className="flex flex-wrap gap-2">
             <Link
               to={`/messages?campaign=${campaign.id}`}
-              className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+              className="inline-flex items-center gap-1.5 rounded-md focus-on-fill bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
             >
               <Sparkles size={14} aria-hidden="true" />
               Open Message Studio

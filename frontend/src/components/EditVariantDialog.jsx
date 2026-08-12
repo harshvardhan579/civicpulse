@@ -92,7 +92,7 @@ export default function EditVariantDialog({ variant, onClose, onSubmit }) {
             type="submit"
             disabled={isSaving || unchanged}
             title={unchanged ? 'The text has not changed.' : undefined}
-            className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-md focus-on-fill bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSaving ? 'Saving…' : 'Save edit'}
           </button>

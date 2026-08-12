@@ -100,7 +100,7 @@ export default function SurveyDatasetCard({
             onClick={() => onAnalyze?.(dataset)}
             disabled={isAnalyzing || !canAnalyze}
             aria-label={`${isFailed ? 'Retry analysis' : 'Analyze responses'} for ${dataset.name}`}
-            className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md focus-on-fill bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isFailed ? (
               <RotateCcw size={13} aria-hidden="true" />

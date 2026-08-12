@@ -67,7 +67,7 @@ export default function Overview() {
                   action={
                     <Link
                       to="/campaigns/new"
-                      className="inline-flex rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
+                      className="inline-flex rounded-md focus-on-fill bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover"
                     >
                       New campaign
                     </Link>

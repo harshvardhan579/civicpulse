@@ -309,7 +309,7 @@ function CampaignFormBody({ isEdit, campaignId, initial, onSaved, onCancel }) {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-md focus-on-fill bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create campaign'}
         </button>

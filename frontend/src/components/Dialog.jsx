@@ -108,7 +108,7 @@ export default function Dialog({
         aria-modal="true"
         aria-labelledby="dialog-title"
         aria-describedby={description ? 'dialog-description' : undefined}
-        className={`relative w-full ${widthClassName} rounded-lg border border-line bg-surface p-6 shadow-lg`}
+        className={`relative w-full ${widthClassName} rounded-md border border-line bg-elevated p-6 shadow-(--shadow-dialog)`}
       >
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -125,7 +125,7 @@ export default function Dialog({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="shrink-0 rounded-md p-1.5 text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
+            className="grid size-11 shrink-0 place-items-center rounded-sm text-ink-muted transition-colors duration-(--motion-control) hover:bg-surface-muted hover:text-ink"
           >
             <X size={18} aria-hidden="true" />
           </button>

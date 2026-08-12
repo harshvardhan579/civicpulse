@@ -31,7 +31,7 @@ export default function MobileNav({ health }) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open navigation menu"
-        className="grid size-10 shrink-0 place-items-center rounded-sm border border-control-line bg-elevated text-ink-soft transition-colors duration-(--motion-control) hover:border-ink-muted hover:text-ink"
+        className="grid size-11 shrink-0 place-items-center rounded-sm border border-control-line bg-elevated text-ink-soft transition-colors duration-(--motion-control) hover:border-ink-muted hover:text-ink"
       >
         <Menu size={18} aria-hidden="true" />
       </button>

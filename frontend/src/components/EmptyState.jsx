@@ -6,10 +6,10 @@
  */
 export default function EmptyState({ icon: Icon, title, description, action }) {
   return (
-    <div className="flex flex-col items-center rounded-lg border border-dashed border-line-strong bg-surface-muted px-6 py-12 text-center">
+    <div className="flex flex-col items-center rounded-md border border-line bg-surface-muted px-6 py-10 text-center">
       {Icon ? (
         <span
-          className="grid size-10 place-items-center rounded-md border border-line bg-surface text-ink-muted"
+          className="grid size-9 place-items-center rounded-sm border border-line bg-elevated text-ink-muted"
           aria-hidden="true"
         >
           <Icon size={18} />

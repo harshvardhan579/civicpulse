@@ -139,7 +139,7 @@ export default function SurveyDatasetDetail() {
       {/* --- Header ------------------------------------------------------- */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-ink">{data.name}</h1>
+          <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">{data.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
             <span className="inline-flex items-center gap-1">
               <FileText size={12} aria-hidden="true" />
@@ -216,7 +216,7 @@ export default function SurveyDatasetDetail() {
               type="button"
               onClick={handleAnalyze}
               disabled={isAnalyzing || !analyzerReady}
-              className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md action-filled px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
             >
               {data.status === 'failed' ? (
                 <RotateCcw size={14} aria-hidden="true" />

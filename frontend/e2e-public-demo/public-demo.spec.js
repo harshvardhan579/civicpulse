@@ -60,6 +60,90 @@ async function noOverflow(page) {
 }
 
 test.describe('protected showcase', () => {
+  test('its message run is fully readable and offers no mutation control', async ({
+    page,
+    request,
+  }) => {
+    const errors = watchForErrors(page)
+    const mutations = watchMutations(page)
+    const campaign = await showcase(request)
+
+    const runs = await (
+      await request.get(`${API}/api/v1/campaigns/${campaign.id}/message-runs?limit=5`)
+    ).json()
+    expect(runs.items.length, 'the showcase seed must include a message run').toBeGreaterThan(0)
+    const run = runs.items[0]
+
+    await page.goto(`/messages/runs/${run.id}`)
+    await expect(page.getByRole('heading', { name: campaign.title, level: 1 })).toBeVisible()
+
+    // The whole record reads: workflow, drafts, critique, claim scan, provenance.
+    await expect(page.getByText('Bounded AI workflow')).toBeVisible()
+    await expect(page.locator('article')).toHaveCount(run.variant_count)
+    const first = page.locator('article').first()
+    await first.getByText('AI critique').click()
+    await expect(first.getByText('Model assessment')).toBeVisible()
+    await first.getByText('Generation and revision trace').click()
+    await expect(first.getByRole('heading', { name: /Original AI draft/ })).toBeVisible()
+    await page.getByText('Technical provenance').click()
+    await expect(page.getByText('Prompt version')).toBeVisible()
+
+    // No mutation control of any kind is rendered.
+    await expect(page.getByText(/Reviewing these variants is unavailable/)).toBeVisible()
+    for (const name of [/^Approve$/, /^Reject$/, /^Edit$/, /Retry run/, /delete/i]) {
+      await expect(page.getByRole('button', { name })).toHaveCount(0)
+    }
+
+    expect(mutations, 'browsing a run must send no mutation').toEqual([])
+    expect(errors).toEqual([])
+    expect(await noOverflow(page)).toBe(false)
+  })
+
+  test('refuses review and retry on the showcase run, leaving it unchanged', async ({ request }) => {
+    const campaign = await showcase(request)
+    const runs = await (
+      await request.get(`${API}/api/v1/campaigns/${campaign.id}/message-runs?limit=5`)
+    ).json()
+    const run = runs.items[0]
+    const before = await (await request.get(`${API}/api/v1/message-runs/${run.id}`)).json()
+    const variant = before.variants[0]
+
+    // Every supported review action is refused server-side.
+    for (const body of [
+      { action: 'approve' },
+      { action: 'reject' },
+      {
+        action: 'edit',
+        human_edited_text: 'A synthetic replacement long enough to satisfy the length rule here.',
+      },
+    ]) {
+      const response = await request.patch(
+        `${API}/api/v1/message-runs/${run.id}/variants/${variant.id}`,
+        { data: body },
+      )
+      expect(response.status(), `review ${body.action} must be refused`).toBe(403)
+    }
+
+    // Retry is refused too, and no child run is created.
+    const retry = await request.post(`${API}/api/v1/message-runs/${run.id}/retry`)
+    expect([403, 409]).toContain(retry.status())
+
+    const after = await (await request.get(`${API}/api/v1/message-runs/${run.id}`)).json()
+    expect(after.status).toBe(before.status)
+    expect(after.updated_at).toBe(before.updated_at)
+    expect(after.variants.map((v) => v.review_status)).toEqual(
+      before.variants.map((v) => v.review_status),
+    )
+    expect(after.variants.map((v) => v.human_edited_text)).toEqual(
+      before.variants.map((v) => v.human_edited_text),
+    )
+
+    const runsAfter = await (
+      await request.get(`${API}/api/v1/campaigns/${campaign.id}/message-runs?limit=10`)
+    ).json()
+    expect(runsAfter.items).toHaveLength(runs.items.length)
+  })
+
   test('is fully browsable and sends no mutation while being browsed', async ({
     page,
     request,

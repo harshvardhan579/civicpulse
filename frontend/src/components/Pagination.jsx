@@ -22,7 +22,7 @@ export default function Pagination({ total, limit, offset, onOffsetChange }) {
       aria-label="Pagination"
       className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4"
     >
-      <p className="text-xs text-ink-muted">
+      <p className="tabular text-xs text-ink-muted">
         Showing <span className="font-medium text-ink-soft">{rangeStart}–{rangeEnd}</span> of{' '}
         <span className="font-medium text-ink-soft">{total}</span>
         {totalPages > 1 ? ` · Page ${currentPage} of ${totalPages}` : null}
@@ -32,7 +32,7 @@ export default function Pagination({ total, limit, offset, onOffsetChange }) {
           type="button"
           disabled={!canGoPrevious}
           onClick={() => onOffsetChange(Math.max(0, offset - limit))}
-          className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-soft transition-colors hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line disabled:hover:text-ink-soft"
+          className="inline-flex min-h-9 items-center gap-1 rounded-sm border border-control-line bg-elevated px-3 py-1.5 text-xs font-medium text-ink-soft transition-colors duration-(--motion-control) hover:border-ink-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-control-line disabled:hover:text-ink-soft"
         >
           <ChevronLeft size={14} aria-hidden="true" />
           Previous
@@ -41,7 +41,7 @@ export default function Pagination({ total, limit, offset, onOffsetChange }) {
           type="button"
           disabled={!canGoNext}
           onClick={() => onOffsetChange(offset + limit)}
-          className="inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-soft transition-colors hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line disabled:hover:text-ink-soft"
+          className="inline-flex min-h-9 items-center gap-1 rounded-sm border border-control-line bg-elevated px-3 py-1.5 text-xs font-medium text-ink-soft transition-colors duration-(--motion-control) hover:border-ink-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-control-line disabled:hover:text-ink-soft"
         >
           Next
           <ChevronRight size={14} aria-hidden="true" />

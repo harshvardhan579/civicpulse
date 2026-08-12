@@ -25,6 +25,51 @@ export function formatDateTime(iso) {
   return dateTimeFormatter.format(date)
 }
 
+const timeOfDayFormatter = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+const dateHeadingFormatter = new Intl.DateTimeFormat(undefined, {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+})
+
+/** Format an ISO timestamp as a time of day, e.g. "09:37". */
+export function formatTimeOfDay(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return timeOfDayFormatter.format(date)
+}
+
+/** Format an ISO timestamp as a full calendar date, e.g. "August 12, 2026". */
+export function formatDateHeading(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return dateHeadingFormatter.format(date)
+}
+
+/**
+ * A stable key for the local calendar day an instant falls on.
+ *
+ * Derived from the same local-time getters the heading and the row time use,
+ * so an event at 23:50 can never be filed under one date while displaying a
+ * time that belongs to another. Using the ISO string's date part instead would
+ * group by UTC while the visible time is local — the exact midnight bug.
+ */
+export function localDayKey(iso) {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
+}
+
 /** Format an ISO timestamp relative to now, e.g. "3 hours ago". */
 export function formatRelativeTime(iso) {
   if (!iso) return ''

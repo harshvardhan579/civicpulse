@@ -27,9 +27,9 @@ export default function ClaimCheck({ scan, label }) {
           {flagged ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />}
         </span>
         <div className="min-w-0">
-          <h4 className="text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
+          <h6 className="text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
             {label}
-          </h4>
+          </h6>
           <p className="mt-0.5 text-sm font-medium text-ink">
             {flagged
               ? 'Values absent from the stored brief were detected'

@@ -26,10 +26,35 @@ const BLANK_FIELDS = {
   status: 'draft',
 }
 
+/**
+ * A titled group of related fields.
+ *
+ * A real `<fieldset>` with a `<legend>`, so the grouping is announced rather
+ * than merely drawn. The legend is the only place Source Serif 4 appears
+ * inside the form; controls and help text stay in the interface face.
+ */
+function FormSection({ title, description, children }) {
+  return (
+    <fieldset className="border-t border-line pt-6">
+      <legend className="float-left w-full pb-0.5 font-serif text-lg font-normal tracking-tight text-ink">
+        {title}
+      </legend>
+      {description ? (
+        <p className="clear-left max-w-(--measure-prose) pb-4 text-sm text-ink-soft">
+          {description}
+        </p>
+      ) : (
+        <div className="clear-left pb-4" />
+      )}
+      <div className="space-y-5">{children}</div>
+    </fieldset>
+  )
+}
+
 function TextField({ id, label, hint, value, onChange, ...inputProps }) {
   return (
     <div>
-      <label htmlFor={id} className="text-sm font-medium text-ink">
+      <label htmlFor={id} className="block text-sm font-medium text-ink">
         {label}
       </label>
       {hint ? <p className="mt-0.5 text-xs text-ink-muted">{hint}</p> : null}
@@ -47,7 +72,7 @@ function TextField({ id, label, hint, value, onChange, ...inputProps }) {
 function TextAreaField({ id, label, hint, value, onChange, rows = 4, ...textareaProps }) {
   return (
     <div>
-      <label htmlFor={id} className="text-sm font-medium text-ink">
+      <label htmlFor={id} className="block text-sm font-medium text-ink">
         {label}
       </label>
       {hint ? <p className="mt-0.5 text-xs text-ink-muted">{hint}</p> : null}
@@ -83,7 +108,7 @@ export default function CampaignForm() {
 
   return (
     <div className="max-w-3xl">
-      <h1 className="text-xl font-semibold tracking-tight text-ink">
+      <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">
         {isEdit ? 'Edit campaign' : 'New campaign'}
       </h1>
       <p className="mt-1 text-sm text-ink-soft">
@@ -177,8 +202,12 @@ function CampaignFormBody({ isEdit, campaignId, initial, onSaved, onCancel }) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-5 rounded-lg border border-line bg-surface p-6 shadow-sm sm:p-8"
+      className="max-w-[52rem] space-y-8"
     >
+      <FormSection
+        title="Campaign identity"
+        description="What this fictional brief is called, and the invented issue and place it concerns."
+      >
       <TextField
         id="campaign-title"
         label="Title"
@@ -214,7 +243,7 @@ function CampaignFormBody({ isEdit, campaignId, initial, onSaved, onCancel }) {
       </div>
 
       <div>
-        <label htmlFor="campaign-status" className="text-sm font-medium text-ink">
+        <label htmlFor="campaign-status" className="block text-sm font-medium text-ink">
           Status
         </label>
         <select
@@ -231,6 +260,12 @@ function CampaignFormBody({ isEdit, campaignId, initial, onSaved, onCancel }) {
         </select>
       </div>
 
+      </FormSection>
+
+      <FormSection
+        title="Research brief"
+        description="The narrative the Message Studio works from. Nothing here is generated; every word is yours."
+      >
       <TextAreaField
         id="campaign-objective"
         label="Objective"
@@ -288,8 +323,15 @@ function CampaignFormBody({ isEdit, campaignId, initial, onSaved, onCancel }) {
         placeholder="e.g. No partisan framing; no real incident data"
       />
 
+      </FormSection>
+
       {!isEdit ? (
-        <InitialSegmentsField segments={initialSegments} onChange={setInitialSegments} />
+        <FormSection
+          title="Initial audiences"
+          description="Optional. Up to five synthetic audiences can be created with the campaign; more can be added afterwards."
+        >
+          <InitialSegmentsField segments={initialSegments} onChange={setInitialSegments} />
+        </FormSection>
       ) : null}
 
       {error ? (
@@ -302,14 +344,14 @@ function CampaignFormBody({ isEdit, campaignId, initial, onSaved, onCancel }) {
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-md border border-line bg-surface px-4 py-2 text-sm font-medium text-ink-soft transition-colors hover:border-line-strong hover:text-ink"
+          className="inline-flex min-h-11 items-center rounded-sm border border-control-line bg-elevated px-4 py-2 text-sm font-medium text-ink-soft transition-colors duration-(--motion-control) hover:border-ink-muted hover:text-ink"
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-11 items-center rounded-sm action-filled px-4 py-2 text-sm font-medium transition-colors duration-(--motion-control) disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting ? 'Saving…' : isEdit ? 'Save changes' : 'Create campaign'}
         </button>

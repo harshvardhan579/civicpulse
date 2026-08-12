@@ -135,7 +135,7 @@ export default function SegmentFormDialog({ initialValues, onClose, onSubmit }) 
           <button
             type="submit"
             disabled={isSubmitting}
-            className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-md action-filled px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting ? 'Saving…' : isEdit ? 'Save changes' : 'Add segment'}
           </button>

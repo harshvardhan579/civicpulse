@@ -1,8 +1,5 @@
 import { useState } from 'react'
-import { FileWarning } from 'lucide-react'
-
-import ActivityItem from '../components/ActivityItem'
-import EmptyState from '../components/EmptyState'
+import ActivityLedger from '../components/ActivityLedger'
 import ErrorState from '../components/ErrorState'
 import LoadingState from '../components/LoadingState'
 import Pagination from '../components/Pagination'
@@ -46,7 +43,7 @@ export default function ActivityPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-ink">Activity</h1>
+          <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">Activity</h1>
           <p className="mt-1 text-sm text-ink-soft">
             Every campaign and audience-segment change in this workspace, newest first.
           </p>
@@ -60,7 +57,7 @@ export default function ActivityPage() {
             id="activity-event-type"
             value={eventType}
             onChange={(event) => setEventType(event.target.value)}
-            className="rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent"
+            className="min-h-11 rounded-sm border border-control-line bg-elevated px-3 py-2 text-sm text-ink transition-colors duration-(--motion-control) hover:border-ink-muted focus:border-accent"
           >
             {EVENT_TYPE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -75,20 +72,23 @@ export default function ActivityPage() {
       {status === 'error' ? <ErrorState message={error} onRetry={refresh} /> : null}
 
       {status === 'ready' && data.items.length === 0 ? (
-        <EmptyState
-          icon={FileWarning}
-          title="No activity yet"
-          description="Activity appears here as campaigns and audience segments are created and changed."
-        />
+        /*
+          A ledger with nothing in it is still a ledger. `EmptyState` draws a
+          bordered, dashed panel with a boxed icon — the dashboard-card
+          language this page was moved away from, and at 1440px it stretched a
+          two-line message across the full workspace. A rule and a sentence at
+          the ledger's own measure says the same thing without pretending to
+          be a component.
+        */
+        <p className="max-w-(--measure-prose) border-t border-line py-8 text-sm text-ink-soft">
+          <span className="font-medium text-ink">No activity yet.</span> Activity appears here as
+          campaigns and audience segments are created and changed.
+        </p>
       ) : null}
 
       {status === 'ready' && data.items.length > 0 ? (
         <>
-          <ul className="divide-y divide-line rounded-lg border border-line bg-surface px-5">
-            {data.items.map((event) => (
-              <ActivityItem key={event.id} event={event} />
-            ))}
-          </ul>
+          <ActivityLedger events={data.items} />
           <Pagination
             total={data.total}
             limit={data.limit}

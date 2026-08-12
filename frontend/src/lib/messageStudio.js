@@ -78,7 +78,12 @@ export function groupBySegment(variants = []) {
  * Derive the five workflow stages from stored data.
  *
  * `state` is one of: complete | skipped | partial | failed | pending | waiting.
- * `detail` is short factual text — never a fabricated timestamp.
+ * `detail` is short factual text — never a fabricated timestamp — and is
+ * **null when the state word already says everything there is to say**. The
+ * renderer prints `state · detail`, so a detail that restates its own state
+ * produced "Not reached · Not reached" and "Did not complete · Stage did not
+ * complete". A detail earns its place only by adding a fact the state does
+ * not carry, such as a count.
  */
 export function deriveStages(run) {
   const variants = run?.variants ?? []
@@ -97,7 +102,10 @@ export function deriveStages(run) {
       ? { state: 'complete', detail: `${total} variant${total === 1 ? '' : 's'} generated` }
       : {
           state: status === 'running' ? 'pending' : 'failed',
-          detail: status === 'running' ? 'Not finished' : 'No variants produced',
+          // A running run's "not finished" is already carried by the status
+          // chip and the header's Finished fact; repeating it here says
+          // nothing new beside "Not reached".
+          detail: status === 'running' ? null : 'No variants produced',
         }
 
   let critique
@@ -106,10 +114,7 @@ export function deriveStages(run) {
   } else if (critiqued > 0) {
     critique = { state: 'partial', detail: `${critiqued} of ${total} critiqued` }
   } else {
-    critique = {
-      state: total > 0 ? 'failed' : 'pending',
-      detail: total > 0 ? 'Stage did not complete' : 'Not reached',
-    }
+    critique = { state: total > 0 ? 'failed' : 'pending', detail: null }
   }
 
   const claimCheck =
@@ -121,7 +126,7 @@ export function deriveStages(run) {
               ? `${flaggedOriginals} variant${flaggedOriginals === 1 ? '' : 's'} with values absent from the brief`
               : 'No unsupported digit-based values detected',
         }
-      : { state: 'pending', detail: 'Not reached' }
+      : { state: 'pending', detail: null }
 
   let revision
   if (revisionRequested === 0 && critiqued === total && total > 0) {
@@ -132,11 +137,15 @@ export function deriveStages(run) {
       detail: `${revised} revised once${revisionRequested === total ? '' : ` of ${total}`}`,
     }
   } else if (revisionRequested > 0 && revised === 0) {
-    revision = { state: 'failed', detail: `${revisionRequested} requested, stage did not complete` }
+    revision = {
+      state: 'failed',
+      // The count is the fact worth keeping; the tail merely restated "failed".
+      detail: `revision was requested for ${revisionRequested} variant${revisionRequested === 1 ? '' : 's'}`,
+    }
   } else if (revisionRequested > 0) {
     revision = { state: 'partial', detail: `${revised} of ${revisionRequested} revised` }
   } else {
-    revision = { state: 'pending', detail: 'Not reached' }
+    revision = { state: 'pending', detail: null }
   }
 
   const review =
@@ -153,6 +162,50 @@ export function deriveStages(run) {
     { key: 'revision', label: 'Bounded revision', ...revision },
     { key: 'review', label: 'Human review', ...review },
   ]
+}
+
+/**
+ * How much human review is outstanding, derived from stored review states.
+ *
+ * Never claims approval the data does not carry: a run with no variants has
+ * nothing to review, and a pending variant is reported as pending rather than
+ * folded into a percentage.
+ */
+export function reviewProgress(run) {
+  const variants = run?.variants ?? []
+  const total = variants.length
+  const approved = variants.filter((variant) => variant.review_status === 'approved').length
+  const rejected = variants.filter((variant) => variant.review_status === 'rejected').length
+  const pending = total - approved - rejected
+
+  if (total === 0) return { total, approved, rejected, pending, label: 'Nothing to review' }
+  if (pending === total) return { total, approved, rejected, pending, label: `${total} awaiting` }
+  if (pending === 0) {
+    return { total, approved, rejected, pending, label: `${approved} approved · ${rejected} rejected` }
+  }
+  return { total, approved, rejected, pending, label: `${pending} of ${total} awaiting` }
+}
+
+/**
+ * Whether the bounded revision pass actually ran, in one phrase.
+ *
+ * `revision_requested` is nullable — it is `null` when the critique stage never
+ * produced a decision — so "no revision was requested" and "no decision was
+ * recorded" are kept distinct rather than both reading as "none needed".
+ */
+export function revisionSummary(run) {
+  const variants = run?.variants ?? []
+  if (variants.length === 0) return 'Not reached'
+
+  const decided = variants.filter((variant) => variant.revision_requested !== null).length
+  if (decided === 0) return 'No decision recorded'
+
+  const requested = variants.filter((variant) => variant.revision_requested === true).length
+  if (requested === 0) return 'None required'
+
+  const revised = variants.filter((variant) => variant.revised_text).length
+  if (revised === requested) return `${revised} revised once`
+  return `${revised} of ${requested} revised`
 }
 
 /** Total tokens across the run, or null when the provider reported none. */

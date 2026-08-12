@@ -50,7 +50,6 @@ describe('Survey Intelligence navigation', () => {
       'Activity',
       'Messages',
       'Surveys',
-      'Insights',
     ])
     expect(NAV_ITEMS.find((item) => item.label === 'Messages').to).toBe('/messages')
   })

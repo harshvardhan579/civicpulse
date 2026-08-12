@@ -2,19 +2,24 @@ import { FlaskConical } from 'lucide-react'
 import { Outlet } from 'react-router-dom'
 
 import { useBackendHealth } from '../lib/useBackendHealth'
-import ConnectionStatus from './ConnectionStatus'
 import Sidebar from './Sidebar'
 
 /**
- * Application shell: persistent navigation, a header carrying the live
- * backend indicator, and the routed page body. Backend health is owned here
- * and handed to pages through the router outlet context.
+ * Application shell: the navigation rail, the synthetic-demo notice, and the
+ * routed page body. Backend health is owned here and handed to pages through
+ * the router outlet context.
  *
- * The header is deliberately route-agnostic — each page renders its own
- * heading in the body instead of the shell trying to derive one from the
- * pathname. A campaign's detail and edit routes carry a dynamic id segment,
- * so a static path-to-title map can't describe them; letting each page own
- * its heading works the same for every route without special-casing.
+ * There is no page header. The band that used to sit above every screen
+ * carried a static "Synthetic demo workspace" label and the backend
+ * indicator, and on a 360px viewport those two rows plus the notice pushed
+ * real content 276px down — better than a third of the display spent before
+ * the page began. The label said nothing a visitor could act on, and health
+ * has moved to the navigation rail (and the mobile drawer), where telemetry
+ * belongs.
+ *
+ * Each page still renders its own heading in the body, deliberately: the
+ * campaign detail and edit routes carry a dynamic id segment, so a static
+ * path-to-title map in the shell could not describe them.
  */
 export default function AppShell() {
   const health = useBackendHealth()
@@ -25,44 +30,58 @@ export default function AppShell() {
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
-      <Sidebar />
+      <Sidebar health={health} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4 sm:px-8">
-          <p className="text-[11px] font-medium tracking-wider text-ink-muted uppercase">
-            Synthetic demo workspace
-          </p>
-          <ConnectionStatus status={health.status} onRetry={health.refresh} />
-        </header>
-
         {isPublicDemo ? (
+          /*
+            One compact research notice, not a promotional banner. Every fact
+            here is one a visitor needs before they trust a number on screen —
+            that the data is invented, that the AI output is deterministic
+            rather than a model's, and that the showcase will not let them
+            edit it — so all of it stays visible at every width rather than
+            collapsing behind a control on small screens.
+          */
           <div
             role="note"
-            className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-accent/20 bg-accent-soft px-5 py-2 text-xs leading-relaxed text-ink-soft sm:px-8"
+            className="border-b border-line bg-accent-soft/50 px-5 py-2.5 sm:px-8"
           >
-            <FlaskConical size={13} className="shrink-0 text-accent" aria-hidden="true" />
-            <span>
-              <strong className="font-medium text-ink">Synthetic demo.</strong> All data is
-              fictional, and every AI result you see is{' '}
-              <strong className="font-medium text-ink">deterministic demo output</strong> — no
-              hosted model is called. The showcase campaign is read-only; create your own to try
-              everything.
-            </span>
+            {/*
+              Wider than the prose measure on purpose. This is a band read
+              once, not a column read through, and holding it to 84ch left it
+              three lines deep with most of a 1440px viewport empty beside it
+              — chrome above every page, spent on whitespace.
+            */}
+            <p className="flex max-w-(--measure-note) items-start gap-2 text-[11px] leading-[1.5] text-ink-soft sm:max-w-[124ch] sm:text-xs">
+              <FlaskConical
+                size={13}
+                className="mt-px shrink-0 text-accent"
+                aria-hidden="true"
+              />
+              <span>
+                <strong className="font-semibold text-ink">Synthetic demo.</strong> All data is
+                fictional, and every AI result you see is{' '}
+                <strong className="font-semibold text-ink">deterministic demo output</strong> — no
+                hosted model is called. The showcase campaign is read-only; create your own to try
+                everything.
+              </span>
+            </p>
           </div>
         ) : null}
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-8 sm:px-8">
+        <main className="mx-auto w-full max-w-[1180px] flex-1 px-5 py-7 sm:px-8 lg:py-9">
           <Outlet context={health} />
         </main>
 
         {/*
-          Describes what the workspace actually holds today. Messages and
-          survey responses belong to later phases; naming them here would
-          claim data this build does not have.
+          Names every kind of content the workspace now stores. Message
+          variants and survey responses shipped in Phases 2 and 3; a footer
+          that still listed only briefs and segments was describing an older
+          build than the one running.
         */}
-        <footer className="border-t border-line px-5 py-4 text-xs text-ink-muted sm:px-8">
-          All campaign briefs and audience segments are fictional and synthetic. CivicPulse
-          contains no real voter data.
+        <footer className="border-t border-line px-5 py-4 text-xs leading-relaxed text-ink-muted sm:px-8">
+          Campaign briefs, audience segments, generated message variants, and survey responses in
+          CivicPulse are fictional and synthetic. CivicPulse contains no real voter data.
         </footer>
       </div>
     </div>

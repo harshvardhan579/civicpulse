@@ -3,9 +3,12 @@
 How CivicPulse is prepared for a public Railway deployment, what it refuses to
 do there, and what to run when something goes wrong.
 
-> Nothing in this document has been deployed. Phase 4A hardened the repository
-> and verified it against production containers **locally**; Phase 4B is the
-> phase that pushes and deploys.
+> CivicPulse is deployed. The public demo runs on Railway at
+> [frontend-production-d0ad.up.railway.app](https://frontend-production-d0ad.up.railway.app),
+> backed by [backend-production-40fe1.up.railway.app](https://backend-production-40fe1.up.railway.app),
+> with a private PostgreSQL service and one replica per application service.
+> Both AI providers are the deterministic fakes there, and the deployed smoke
+> script below is the check that proves it.
 
 ---
 

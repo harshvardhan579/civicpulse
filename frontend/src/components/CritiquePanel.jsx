@@ -23,9 +23,9 @@ export default function CritiquePanel({ critique }) {
   return (
     <div className="space-y-4">
       <div className="rounded-md border border-line bg-surface-muted p-3">
-        <h4 className="text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
+        <h5 className="text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
           Model assessment
-        </h4>
+        </h5>
         <p className="mt-1 text-sm leading-relaxed text-ink-soft">{critique.summary}</p>
       </div>
 
@@ -56,9 +56,9 @@ export default function CritiquePanel({ critique }) {
 
       {critique.requires_revision ? (
         <div className="rounded-md border border-caution/25 bg-caution-soft p-3">
-          <h4 className="text-[11px] font-semibold tracking-wider text-caution uppercase">
+          <h5 className="text-[11px] font-semibold tracking-wider text-caution uppercase">
             Revision instructions
-          </h4>
+          </h5>
           <ul className="mt-1.5 space-y-1">
             {critique.revision_instructions.map((instruction) => (
               <li key={instruction} className="flex gap-2 text-sm leading-relaxed text-ink-soft">

@@ -51,26 +51,38 @@ describe('CivicPulse application shell', () => {
 
     render(<App />)
 
-    expect(screen.getByText('CivicPulse')).toBeInTheDocument()
+    // The wordmark sets "Civic" and "Pulse" in two spans so the second can
+    // carry the accent, so match on the element's whole text rather than a
+    // single text node.
+    expect(
+      screen.getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === 'CivicPulse'),
+    ).toBeTruthy()
     expect(screen.getByText('Message & Survey Intelligence')).toBeInTheDocument()
     // Let the mounted health check settle before the test ends.
     await screen.findByText(/backend connected/i)
   })
 
-  it('discloses synthetic data without claiming data this phase does not hold', async () => {
+  it('names every kind of synthetic content the workspace stores', async () => {
     mockHealthyBackend()
 
     render(<App />)
 
     await screen.findByText(/backend connected/i)
     const footer = screen.getByRole('contentinfo')
-    expect(footer).toHaveTextContent(
-      /All campaign briefs and audience segments are fictional and synthetic\./i,
-    )
+    // Asserted as coverage of each stored content type rather than as one
+    // exact sentence, so rewording the footer does not fail the suite but
+    // dropping a category does.
+    for (const category of [
+      /campaign briefs/i,
+      /audience segments/i,
+      /generated message variants/i,
+      /survey responses/i,
+    ]) {
+      expect(footer).toHaveTextContent(category)
+    }
+    expect(footer).toHaveTextContent(/fictional and synthetic/i)
     expect(footer).toHaveTextContent(/CivicPulse contains no real voter data\./i)
-    // Message generation and survey analysis are later phases; the
-    // disclaimer must not describe stored data that does not exist yet.
-    expect(footer).not.toHaveTextContent(/survey responses/i)
+
   })
 
   it('renders the navigation foundation, with every item reachable', async () => {
@@ -86,10 +98,13 @@ describe('CivicPulse application shell', () => {
       'Activity',
       'Messages',
       'Surveys',
-      'Insights',
     ]) {
-      expect(within(nav).getByText(label)).toBeInTheDocument()
+      expect(within(nav).getByRole('link', { name: label })).toBeInTheDocument()
     }
+    // Every destination in the rail goes somewhere. The "Insights" entry that
+    // used to sit at the end had no route and never did.
+    expect(within(nav).queryByText('Insights')).not.toBeInTheDocument()
+    expect(within(nav).queryByText('Later')).not.toBeInTheDocument()
   })
 
   it('shows a connected indicator after a successful health response', async () => {

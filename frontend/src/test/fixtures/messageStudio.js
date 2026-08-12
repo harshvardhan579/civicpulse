@@ -74,6 +74,91 @@ export const CAMPAIGN = {
 
 export const CAMPAIGN_LIST = { items: [CAMPAIGN], total: 1, limit: 100, offset: 0 }
 
+export const EMPTY_CAMPAIGN_LIST = { items: [], total: 0, limit: 100, offset: 0 }
+
+/** A second campaign, so switching between two can be exercised. */
+export const OTHER_CAMPAIGN = {
+  ...CAMPAIGN,
+  id: 'c2',
+  title: 'Fictional Riverside Crossing Safety Initiative',
+  segment_count: 1,
+  segments: [
+    {
+      ...CAMPAIGN.segments[0],
+      id: 's9',
+      campaign_id: 'c2',
+      name: 'Riverside Evening Walkers',
+      perspective: 'Synthetic perspective: crosses the fictional bridge after dark.',
+    },
+  ],
+}
+
+export const TWO_CAMPAIGN_LIST = {
+  items: [CAMPAIGN, OTHER_CAMPAIGN],
+  total: 2,
+  limit: 100,
+  offset: 0,
+}
+
+/** A stored brief that has no audience segments yet. */
+export const CAMPAIGN_NO_SEGMENTS = {
+  ...CAMPAIGN,
+  id: 'c3',
+  title: 'Fictional Riverfront Lighting Study',
+  segment_count: 0,
+  segments: [],
+}
+
+/** Exactly one eligible segment. */
+export const CAMPAIGN_ONE_SEGMENT = {
+  ...CAMPAIGN,
+  id: 'c4',
+  segment_count: 1,
+  segments: [CAMPAIGN.segments[0]],
+}
+
+/** Four segments, so the maximum of three can actually be reached. */
+export const CAMPAIGN_FOUR_SEGMENTS = {
+  ...CAMPAIGN,
+  id: 'c5',
+  segment_count: 4,
+  segments: [
+    ...CAMPAIGN.segments,
+    {
+      ...CAMPAIGN.segments[0],
+      id: 's3',
+      name: 'Evening Shift Workers',
+      perspective: 'Synthetic perspective: travels the corridor after dark.',
+    },
+    {
+      ...CAMPAIGN.segments[0],
+      id: 's4',
+      name: 'Local Small Business Owners',
+      perspective: 'Synthetic perspective: relies on foot traffic along the route.',
+    },
+  ],
+}
+
+export const LONG_CAMPAIGN_TITLE =
+  'Fictional Cedar Hollow Comprehensive Neighbourhood Crossing, Signal Timing and Pedestrian ' +
+  'Refuge Modernisation Initiative for the Synthetic 2026 Budget Cycle'
+
+export const LONG_SEGMENT_NAME =
+  'Synthetic Weekday Morning School-Route Crossing Guards, Volunteer Coordinators and Long-Standing ' +
+  'Neighbourhood Association Representatives'
+
+/** Long, unbroken identity strings, for wrapping and truncation checks. */
+export const LONG_CAMPAIGN = {
+  ...CAMPAIGN,
+  id: 'c6',
+  title: LONG_CAMPAIGN_TITLE,
+  segment_count: 1,
+  segments: [{ ...CAMPAIGN.segments[0], name: LONG_SEGMENT_NAME }],
+}
+
+/** The read-only showcase campaign, which the backend refuses to mutate. */
+export const PROTECTED_CAMPAIGN = { ...CAMPAIGN, id: 'c7', protection: 'showcase' }
+
 function judgment(rating, reasoning) {
   return { rating, reasoning }
 }
@@ -210,3 +295,52 @@ export function run(overrides = {}) {
 }
 
 export const RUN_LIST = { items: [run()], total: 1, limit: 10, offset: 0 }
+
+export const EMPTY_RUN_LIST = { items: [], total: 0, limit: 10, offset: 0 }
+
+/**
+ * Three runs exactly as the API returns them: `created_at DESC, id DESC`.
+ *
+ * Deliberately *not* in any other natural order — `flyer_blurb` sorts before
+ * `community_update` alphabetically and the middle entry is the failed one —
+ * so a component that re-sorted by anything at all would produce a different
+ * sequence and be caught.
+ */
+export const ORDERED_RUN_LIST = {
+  items: [
+    run({
+      id: 'r-newest',
+      channel: 'flyer_blurb',
+      objective: 'invite_feedback',
+      status: 'succeeded',
+      variant_count: 4,
+      variants_per_segment: 2,
+      started_at: '2026-08-12T09:37:00Z',
+      created_at: '2026-08-12T09:37:00Z',
+    }),
+    run({
+      id: 'r-middle',
+      channel: 'community_update',
+      objective: 'explain_proposal',
+      status: 'failed',
+      variant_count: 0,
+      variants_per_segment: 1,
+      started_at: '2026-08-11T14:05:00Z',
+      created_at: '2026-08-11T14:05:00Z',
+    }),
+    run({
+      id: 'r-oldest',
+      channel: 'faq_answer',
+      objective: 'answer_common_question',
+      status: 'partial',
+      retry_of_run_id: 'r-middle',
+      variant_count: 1,
+      variants_per_segment: 1,
+      started_at: '2026-08-10T08:00:00Z',
+      created_at: '2026-08-10T08:00:00Z',
+    }),
+  ],
+  total: 3,
+  limit: 10,
+  offset: 0,
+}

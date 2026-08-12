@@ -2,7 +2,7 @@ import { FileWarning, Megaphone } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import ActivityItem from '../components/ActivityItem'
-import CampaignCard from '../components/CampaignCard'
+import CampaignRegisterItem from '../components/CampaignRegisterItem'
 import EmptyState from '../components/EmptyState'
 import ErrorState from '../components/ErrorState'
 import LoadingState from '../components/LoadingState'
@@ -37,11 +37,23 @@ export default function Overview() {
 
       {status === 'ready' ? (
         <>
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {/*
+            One composed band, separated by rules rather than five elevated
+            cards. The figures are counts of what is stored, so they belong
+            together as a single reading; boxing each one implied five
+            independent metrics worth comparing.
+
+            Two columns at the narrowest widths, three from `sm`, five from
+            `lg`. Five never divides into a two- or three-column grid evenly,
+            so the last figure would sit alone on its own row — the band uses
+            a left rule per cell instead of a box, which makes an odd trailing
+            cell read as part of the group rather than as an orphan.
+          */}
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5 sm:grid-cols-3 lg:grid-cols-5">
             {STAT_TILES.map(({ key, label }) => (
-              <div key={key} className="rounded-lg border border-line bg-surface p-4 shadow-sm">
-                <dt className="text-xs text-ink-muted">{label}</dt>
-                <dd className="mt-1 text-2xl font-semibold tracking-tight text-ink">
+              <div key={key} className="border-l-2 border-line pl-3">
+                <dt className="text-xs leading-tight text-ink-muted">{label}</dt>
+                <dd className="tabular mt-1.5 text-[26px] leading-none font-semibold tracking-tight text-ink">
                   {overview[key]}
                 </dd>
               </div>
@@ -50,7 +62,7 @@ export default function Overview() {
 
           <section>
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold tracking-wide text-ink uppercase">
+              <h2 className="text-[13px] font-semibold tracking-[0.08em] text-ink-soft uppercase">
                 Recent campaigns
               </h2>
               <Link to="/campaigns" className="text-sm font-medium text-accent hover:underline">
@@ -75,17 +87,17 @@ export default function Overview() {
                 />
               </div>
             ) : (
-              <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="mt-2 border-t border-line">
                 {overview.recent_campaigns.map((campaign) => (
-                  <CampaignCard key={campaign.id} campaign={campaign} />
+                  <CampaignRegisterItem key={campaign.id} campaign={campaign} />
                 ))}
-              </div>
+              </ul>
             )}
           </section>
 
           <section>
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold tracking-wide text-ink uppercase">
+              <h2 className="text-[13px] font-semibold tracking-[0.08em] text-ink-soft uppercase">
                 Recent activity
               </h2>
               <Link to="/activity" className="text-sm font-medium text-accent hover:underline">
@@ -102,7 +114,7 @@ export default function Overview() {
                 />
               </div>
             ) : (
-              <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-surface px-5">
+              <ul className="mt-2 divide-y divide-line border-t border-line">
                 {overview.recent_activity.map((event) => (
                   <ActivityItem key={event.id} event={event} />
                 ))}

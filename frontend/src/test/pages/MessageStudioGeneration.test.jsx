@@ -225,18 +225,20 @@ describe('Message Studio — pending and duplicate submission', () => {
   it('makes exactly one request per explicit attempt and never polls', async () => {
     mockApi()
     api.createMessageRun.mockResolvedValue({ id: 'r-new' })
+    renderStudio()
+
+    // Everything asynchronous settles under *real* timers first. Rendering
+    // while fake timers are installed makes this test depend on how many
+    // microtask drains four chained `useApiResource` promises happen to need,
+    // which is load-dependent and has failed intermittently.
+    fireEvent.click(await screen.findByLabelText(/Daily Transit Riders/))
+    fireEvent.click(await generateWhenReady())
+    await waitFor(() => expect(api.createMessageRun).toHaveBeenCalledTimes(1))
+    const runsCalls = api.listMessageRuns.mock.calls.length
+
+    // Only now take control of time, purely to advance it.
     vi.useFakeTimers()
     try {
-      renderStudio()
-      await act(async () => {})
-
-      fireEvent.click(screen.getByLabelText(/Daily Transit Riders/))
-      fireEvent.click(generate())
-      await act(async () => {})
-
-      expect(api.createMessageRun).toHaveBeenCalledTimes(1)
-      const runsCalls = api.listMessageRuns.mock.calls.length
-
       await act(async () => {
         vi.advanceTimersByTime(30_000)
       })

@@ -170,20 +170,29 @@ when the workflow finishes. Nothing pretends to stream.
 
 The run page is the centrepiece.
 
-- **Header** — provider and model, **3 of 3 maximum** provider calls, token
-  usage, prompt and schema version, and the campaign title *as it was when the
+- **Header** — the run's status, how many audience segments and drafts it
+  produced, how much human review is outstanding, whether anything was revised,
+  absolute start and finish times, and the campaign title *as it was when the
   run happened* (from the frozen snapshot, not the live row).
-- **Bounded AI workflow** — five stages derived from stored data: Generation,
-  AI critique, Deterministic claim check, Bounded revision, Human review. It
-  states plainly that revision runs **at most once**.
-- **Variants**, grouped by synthetic segment, each with three views:
-  - **Final** — the current candidate.
+- **Bounded AI workflow** — five steps derived from stored data, as a numbered
+  record rather than a progress bar: Generation, AI critique, Deterministic
+  claim check, Bounded revision, Human review. Each carries a state word —
+  *Complete*, *Skipped*, *Did not complete*, *Not reached*, *Waiting on you* —
+  and it states plainly that revision runs **at most once**. It closes by
+  saying what finishing the workflow does *not* establish: not accuracy, not
+  compliance, not approval.
+- **Drafts by audience segment**, each showing the final draft first, with two
+  disclosures beneath it:
   - **AI critique** — all seven dimensions as `strong`/`adequate`/`weak` with
     reasoning. These are labelled *model judgments*, not scores.
-  - **Trace** — the original text, the claim check on it, the revision
-    decision and *why*, the revised candidate, and the claim check on that.
+  - **Generation and revision trace** — why the variant was written that way,
+    the original draft beside the revision that replaced it, the claim scan on
+    each, and the revision decision and *why*.
+- **Technical provenance**, collapsed at the bottom — provider and model,
+  **3 of 3 maximum** provider calls, token usage, prompt and schema version.
+  Useful to an engineer, noise to everyone else, so it is not in the way.
 
-Open the Trace view of a flagged variant. The claim check names the exact
+Open the trace of a flagged variant. The claim check names the exact
 values it found — e.g. `8,400` and `18` — because they do not appear anywhere in
 the stored brief. The revision reason then reads *"critic requested revision;
 unsupported numeric/date claim (8,400, 18)"*, and the revised candidate has

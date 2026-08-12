@@ -8,7 +8,7 @@ overwriting what the model said.
 &nbsp;·&nbsp;
 [![CI](https://github.com/harshvardhan579/civicpulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/harshvardhan579/civicpulse/actions/workflows/ci.yml)
 
-![A completed message run, showing the five bounded workflow stages, the provider call budget, and the prompt and schema versions the run was produced under](docs/screenshots/message-studio-desktop.png)
+![A completed message run on the read-only showcase campaign: the run's status and figures, the guidance it was given, and the bounded AI workflow recorded step by step — generation, AI critique, deterministic claim check, bounded revision, and the human review still outstanding](docs/screenshots/message-run-review-1440x900.png)
 
 > Everything in the demo is fictional. No real voter data, no real campaign, no
 > outbound sending of any kind, and no hosted model is called — the public
@@ -36,7 +36,7 @@ disagree.
 
 1. **[Overview](https://frontend-production-d0ad.up.railway.app)** — counts computed from live database state, plus the activity log.
 2. **Campaigns → the showcase campaign** — a fictional brief with guardrails and three audience segments. Edit controls are absent and the page says why: it is read-only so the demo always looks the same.
-3. **Messages** — open the completed run. The five stages, the claim check's findings, and the provider budget are all on the page.
+3. **Messages** — open the completed run. The five workflow steps and their outcomes are recorded down the page, each draft sits above its own AI critique and claim scan, and the provider call budget is in the technical provenance disclosure at the bottom.
 4. **Surveys → the dataset** — the sentiment dashboard, with *Model result* and *Effective result* shown separately.
 5. **Create your own campaign** — then everything above is editable, including import, analysis and corrections.
 
@@ -156,13 +156,21 @@ docker compose exec backend python -m app.scripts.seed_demo   # idempotent demo 
 | Suite | Count | How to run |
 | --- | --- | --- |
 | Backend (pytest) | **550** | `docker compose exec backend pytest -q` |
-| Frontend (Vitest) | **272** | `docker compose exec frontend npm run test` |
-| End-to-end (Playwright) | 5 specs | `cd frontend && npm run test:e2e` |
+| Frontend (Vitest) | **427** | `docker compose exec frontend npm run test` |
+| End-to-end (Playwright) | **95** | `cd frontend && npm run test:e2e` |
+| Public-demo end-to-end | **7** | `cd frontend && npm run test:e2e:public-demo` |
 | Deployed smoke | **26/26** | `scripts/smoke_deployed.sh --frontend <url> --backend <url>` |
 
-Counts verified at commit `5544640` on 2026-08-11. CI runs the backend and
+Counts verified at commit `728849d` on 2026-08-12. CI runs the backend and
 frontend suites plus a full production-style stack — real containers, real
 migrations, real Playwright — on every push.
+
+The browser suites are not only happy paths. They drive the real API against a
+real database: generating a message run through the deterministic provider,
+approving, rejecting and editing its variants, retrying a failed run into a
+separate child run, and proving the parent is left exactly as recorded. Each
+one asserts the exact request payload, that one explicit action sends exactly
+one request, and that nothing is written while a page is merely being read.
 
 ## Engineering decisions worth reading
 
